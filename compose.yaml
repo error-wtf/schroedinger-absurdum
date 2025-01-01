@@ -1,0 +1,20 @@
+services:
+  persona:
+    build:
+      context: .
+      dockerfile: self-hosting/Dockerfile
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8000}:8000"
+    command: ["--host", "localhost:${MCP_PORT:-8000}", "--host", "127.0.0.1:${MCP_PORT:-8000}", "--host", "${MCP_HOST:-localhost}", "--catalog-dir", "${MCP_CATALOG_PATH:-/app/catalog}"]
+    # Optional own release tree: use a local Compose override for ./catalog:/catalog:ro
+    # and set MCP_CATALOG_PATH=/catalog. Never mount a private profile or signing key.
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    init: true
+    restart: unless-stopped
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 32
+    logging:
+      driver: "none"

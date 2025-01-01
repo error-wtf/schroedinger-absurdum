@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application' version '8.11.1'
+    id 'com.chaquo.python' version '17.2.0'
+}
+
+def core = rootProject.projectDir.parentFile
+def clientVersion = (new File(core, 'version.py').getText('UTF-8') =~ /(?m)^VERSION = '([A-Za-z0-9.+-]+)'$/)
+if (!clientVersion.find()) throw new GradleException('Missing distribution version in version.py')
+def distributionVersion = clientVersion.group(1)
+if (providers.gradleProperty('schroedingerBuildDir').isPresent()) {
+    layout.buildDirectory.set(file(providers.gradleProperty('schroedingerBuildDir').get()))
+}
+def generatedPython = layout.buildDirectory.dir('generated/sharedPython')
+def generatedAssets = layout.buildDirectory.dir('generated/sharedAssets')
+
+android {
+    namespace 'wtf.error.schroedinger'
+    compileSdk 36
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    defaultConfig {
+        applicationId 'wtf.error.schroedinger'
+        minSdk 24
+        targetSdk 36
+        versionCode 903
+        versionName distributionVersion
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    sourceSets.main.assets.srcDir(generatedAssets)
+}
+
+chaquopy {
+    defaultConfig { version = '3.13' }
+    sourceSets { main { srcDir(generatedPython) } }
+}
+
+tasks.register('syncSharedPython', Sync) {
+    from(core) {
+        include 'engine.py', 'version.py', 'runtime_control.py', 'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json', 'persona_sources.py', 'snapshot_verify.py', 'shield_setup.py', 'shield_hosts.py', 'snapshot_updates.py', 'snapshot_catalog.py', 'snapshot_manager.py', 'source_feed.py', 'ed25519_verify.py'
+    }
+    into(generatedPython)
+}
+tasks.register('syncSharedAssets', Sync) {
+    from(core) { include 'personas/*/bio.md', 'personas/*/stories.md', 'personas/*/queries.md', 'denylist.txt', 'persona_axes.json', 'public-release/LICENSE', 'PERSONA_PUBLISHER.pem' }
+    into(generatedAssets.map { it.dir('seed') })
+}
+tasks.named('preBuild').configure { dependsOn('syncSharedPython', 'syncSharedAssets') }
+tasks.configureEach {
+    if (name.startsWith('merge') && name.endsWith('PythonSources')) dependsOn('syncSharedPython')
+    if (name.startsWith('merge') && name.endsWith('Assets')) dependsOn('syncSharedAssets')
+}

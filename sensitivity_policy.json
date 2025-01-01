@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "observable_query_traits": {
+    "language": "de",
+    "max_words": 9,
+    "topics": ["astronomie", "tiere", "musik", "handwerk", "literatur", "mathematik", "kochen", "geografie"]
+  },
+  "persona_story_traits": {
+    "location": "personas/*/{bio,stories}.md",
+    "external": false
+  },
+  "excluded_attributes": [
+    "politische Meinung", "Religion", "Weltanschauung", "sexuelle Orientierung",
+    "Gesundheit", "Behinderung", "ethnische Herkunft", "andere sensible oder identifizierende Merkmale"
+  ],
+  "legacy_sensitive_sections": ["gesellschaft", "gesundheit"],
+  "external_population": "observable_queries.json"
+}

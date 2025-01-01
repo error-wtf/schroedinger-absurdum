@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SCHRÖDINGER ABSURDUM persona (logical interchange record)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "bio", "stories", "fragments"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$", "not": {"pattern": "^(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|(?:[Cc][Oo][Mm]|[Ll][Pp][Tt])[0-9])$"}},
+    "bio": {"type": "string", "minLength": 1},
+    "stories": {"type": "string", "minLength": 1},
+    "fragments": {
+      "type": "array", "minItems": 1,
+      "contains": {"type": "object", "properties": {"kind": {"const": "topic"}}, "required": ["kind"]},
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["section", "kind", "value"],
+        "properties": {
+          "section": {"type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^|\\r\\n\\u0000]+$"},
+          "kind": {"enum": ["topic", "modifier"]},
+          "value": {"type": "string", "minLength": 1, "maxLength": 240, "pattern": "^[^|\\r\\n\\u0000]+$"}
+        }
+      }
+    }
+  }
+}

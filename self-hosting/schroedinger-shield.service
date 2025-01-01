@@ -1,0 +1,11 @@
+[Unit]
+Description=SCHROEDINGER Shield: fetch a local candidate only
+ConditionPathExists=%h/.local/share/schroedinger/shield-worker/consent.json
+ConditionPathExists=!%h/.local/share/schroedinger/shield-worker/STOP
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -EB /usr/lib/schroedinger/shield_worker.py --storage %h/.local/share/schroedinger/shield-worker tick
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=180

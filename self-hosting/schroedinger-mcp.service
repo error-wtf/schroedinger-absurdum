@@ -1,0 +1,16 @@
+[Unit]
+Description=Read-only SCHROEDINGER persona library
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/schroedinger-mcp
+ExecStart=%h/.local/share/schroedinger-mcp/.venv/bin/python -B persona_mcp.py --transport streamable-http
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
