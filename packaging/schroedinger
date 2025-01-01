@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+package_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -d "$package_dir/../lib/schroedinger" ]; then
+    core="$package_dir/../lib/schroedinger"
+else
+    core="$package_dir/../Resources/core"
+fi
+case "$(uname -s)" in
+    Darwin) default_data="$HOME/Library/Application Support/Schroedinger" ;;
+    *) default_data="${XDG_DATA_HOME:-$HOME/.local/share}/schroedinger" ;;
+esac
+export SCHROEDINGER_DATA_DIR="${SCHROEDINGER_DATA_DIR:-$default_data}"
+if [ "$#" -eq 0 ]; then set -- gui; fi
+if ! command -v python3 >/dev/null 2>&1; then
+    PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+fi
+exec python3 -B -X utf8 "$core/engine.py" "$@"

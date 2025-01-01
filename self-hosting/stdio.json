@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "schroedinger": {
+      "command": "python",
+      "args": ["/path/to/schroedinger/persona_mcp.py", "--transport", "stdio"]
+    }
+  }
+}

@@ -1,0 +1,556 @@
+{
+  "version": "0.7.1",
+  "model_version": "1",
+  "seed": 20261205,
+  "git_commit": "72055dbebe0621454c88520681ff2331d880cb7b",
+  "source_sha256": "0b4d9ba2f732273055901f1286c49823763210092fa06eccc6279dadb7469f58",
+  "dependencies": {
+    "python": "3.14.10",
+    "numpy": "2.4.6",
+    "scikit_learn": "1.9.0"
+  },
+  "configuration": {
+    "users": 1000,
+    "calibration_users": 200,
+    "training_users": 496,
+    "testing_users": 304,
+    "sessions_per_user": 2,
+    "base_queries_per_session": 12,
+    "injected_queries_per_session": 8,
+    "weights": {
+      "profile_entropy_gain": 2.0,
+      "mutual_information_reduction": 1.0,
+      "synthetic_detectability_penalty": -0.5,
+      "fingerprint_uniqueness_penalty": -0.55,
+      "sensitive_attribute_penalty": -2.0,
+      "repetition_penalty": -0.8,
+      "semantic_naturalness": 0.4
+    },
+    "champion_weights": null,
+    "policy_version": "1.0",
+    "bootstrap_resamples": 4000,
+    "synthetic_ground_truth_strength": 0.72
+  },
+  "baseline_profile_accuracy": 1.0,
+  "tilted_profile_accuracy": 0.850328947368421,
+  "privacy_gain": 0.14967105263157898,
+  "synthetic_auc": 0.7190968521414041,
+  "reidentification_rate": 0.01644736842105263,
+  "fingerprint_score": 0.05118495108882113,
+  "sensitive_exposure_count": 0,
+  "query_diversity": 0.005263157894736842,
+  "external_requests": 0,
+  "groups": {
+    "CONTROL": {
+      "profile_models": {
+        "logistic_regression": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "cross_entropy": 0.06875716488685976,
+          "top1_confidence": 0.9362447625238485,
+          "shannon_entropy_nats": 0.3243715715330204,
+          "mutual_information_nats": 2.079441541679836
+        },
+        "multinomial_naive_bayes": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "cross_entropy": 0.0008293828626973372,
+          "top1_confidence": 0.9993250438105612,
+          "shannon_entropy_nats": 0.0014588611375964382,
+          "mutual_information_nats": 2.079441541679836
+        },
+        "random_forest": {
+          "accuracy": 0.9917763157894737,
+          "macro_f1": 0.9917528080990379,
+          "cross_entropy": 0.21887376029532976,
+          "top1_confidence": 0.8221765350877193,
+          "shannon_entropy_nats": 0.6046663880293629,
+          "mutual_information_nats": 2.0400668638199893
+        },
+        "gradient_boosting": {
+          "accuracy": 0.9703947368421053,
+          "macro_f1": 0.9705329552406394,
+          "cross_entropy": 0.13107898455289282,
+          "top1_confidence": 0.918918727042422,
+          "shannon_entropy_nats": 0.3500816682173409,
+          "mutual_information_nats": 1.9283437395007526
+        },
+        "latent_text_embedding": {
+          "accuracy": 0.9983552631578947,
+          "macro_f1": 0.9983551919664113,
+          "cross_entropy": 0.06846339579367085,
+          "top1_confidence": 0.9367817946574649,
+          "shannon_entropy_nats": 0.32012307580373667,
+          "mutual_information_nats": 2.0706631146716576
+        },
+        "cluster_segmenter": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "cross_entropy": 0.05448818528406968,
+          "top1_confidence": 0.9469696969696969,
+          "shannon_entropy_nats": 0.3105351258985856,
+          "mutual_information_nats": 2.079441541679836
+        },
+        "sequence_ngram": {
+          "accuracy": 0.8634868421052632,
+          "macro_f1": 0.865120650239388,
+          "cross_entropy": 0.6214242479867474,
+          "top1_confidence": 0.6379739695486073,
+          "shannon_entropy_nats": 1.1827382014243149,
+          "mutual_information_nats": 1.5663262003478637
+        }
+      },
+      "strongest_profile_model": "logistic_regression",
+      "strongest_profile_metrics": {
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "cross_entropy": 0.06875716488685976,
+        "top1_confidence": 0.9362447625238485,
+        "shannon_entropy_nats": 0.3243715715330204,
+        "mutual_information_nats": 2.079441541679836
+      },
+      "detector_filtered_profile": null,
+      "synthetic_auc": null,
+      "anomaly_detector_auc": null,
+      "mean_observed_queries": 12.0,
+      "reidentification_rate": 0.029605263157894735,
+      "query_linkability_auc": 0.5100255457207987,
+      "session_linkability_auc": 0.9365041085566314,
+      "topic_kl_to_calibrated_normal_nats": 0.0005118536035354814,
+      "topic_distribution": {
+        "astronomie": 0.12362938596491228,
+        "geografie": 0.1259594298245614,
+        "handwerk": 0.11800986842105263,
+        "kochen": 0.12664473684210525,
+        "literatur": 0.12637061403508773,
+        "mathematik": 0.12842653508771928,
+        "musik": 0.12472587719298246,
+        "tiere": 0.12623355263157895
+      },
+      "unique_pattern_score": 1.0,
+      "fingerprint_score": 0.06838707566301835,
+      "sensitive_exposure_count": 0,
+      "unreviewed_simulated_candidate_count": 0,
+      "query_diversity": 0.008771929824561403,
+      "external_requests": 0
+    },
+    "RANDOM": {
+      "profile_models": {
+        "logistic_regression": {
+          "accuracy": 0.9983552631578947,
+          "macro_f1": 0.9983551919664113,
+          "cross_entropy": 0.21073385600081562,
+          "top1_confidence": 0.8199850287992265,
+          "shannon_entropy_nats": 0.762575392191707,
+          "mutual_information_nats": 2.0706631146716576
+        },
+        "multinomial_naive_bayes": {
+          "accuracy": 0.9983552631578947,
+          "macro_f1": 0.9983551919664113,
+          "cross_entropy": 0.013682961618741466,
+          "top1_confidence": 0.9889131057551408,
+          "shannon_entropy_nats": 0.0528321980148709,
+          "mutual_information_nats": 2.0706631146716576
+        },
+        "random_forest": {
+          "accuracy": 0.9917763157894737,
+          "macro_f1": 0.9918080727384799,
+          "cross_entropy": 0.45557001922922025,
+          "top1_confidence": 0.6527686403508772,
+          "shannon_entropy_nats": 1.1686800498220087,
+          "mutual_information_nats": 2.035571329617212
+        },
+        "gradient_boosting": {
+          "accuracy": 0.9868421052631579,
+          "macro_f1": 0.9868414644658416,
+          "cross_entropy": 0.17507645306238664,
+          "top1_confidence": 0.8680684310070858,
+          "shannon_entropy_nats": 0.5631876779560706,
+          "mutual_information_nats": 2.009344835237661
+        },
+        "latent_text_embedding": {
+          "accuracy": 0.9983552631578947,
+          "macro_f1": 0.9983551919664113,
+          "cross_entropy": 0.204147241867771,
+          "top1_confidence": 0.8258886202515382,
+          "shannon_entropy_nats": 0.7396106468681672,
+          "mutual_information_nats": 2.0706631146716576
+        },
+        "cluster_segmenter": {
+          "accuracy": 0.9983552631578947,
+          "macro_f1": 0.9983551919664113,
+          "cross_entropy": 0.06242949077305373,
+          "top1_confidence": 0.9469696969696969,
+          "shannon_entropy_nats": 0.3105351258985856,
+          "mutual_information_nats": 2.0706631146716576
+        },
+        "sequence_ngram": {
+          "accuracy": 0.8486842105263158,
+          "macro_f1": 0.8494166604610619,
+          "cross_entropy": 0.9519056806602008,
+          "top1_confidence": 0.45437878263567216,
+          "shannon_entropy_nats": 1.6259631267522898,
+          "mutual_information_nats": 1.4832696812457618
+        }
+      },
+      "strongest_profile_model": "detector_filtered_logistic",
+      "strongest_profile_metrics": {
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "cross_entropy": 0.06883035867464085,
+        "top1_confidence": 0.9361734100406993,
+        "shannon_entropy_nats": 0.32474146032705814,
+        "mutual_information_nats": 2.079441541679836
+      },
+      "detector_filtered_profile": {
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "cross_entropy": 0.06883035867464085,
+        "top1_confidence": 0.9361734100406993,
+        "shannon_entropy_nats": 0.32474146032705814,
+        "mutual_information_nats": 2.079441541679836
+      },
+      "synthetic_auc": 0.9997652992537368,
+      "anomaly_detector_auc": 0.8608074522854989,
+      "mean_observed_queries": 20.0,
+      "reidentification_rate": 0.023026315789473683,
+      "query_linkability_auc": 0.5026784728834834,
+      "session_linkability_auc": 0.9295601164600533,
+      "topic_kl_to_calibrated_normal_nats": 0.00039794850907528515,
+      "topic_distribution": {
+        "astronomie": 0.12327302631578947,
+        "geografie": 0.12804276315789473,
+        "handwerk": 0.12171052631578948,
+        "kochen": 0.12713815789473684,
+        "literatur": 0.12598684210526315,
+        "mathematik": 0.12302631578947368,
+        "musik": 0.12401315789473684,
+        "tiere": 0.1268092105263158
+      },
+      "unique_pattern_score": 1.0,
+      "fingerprint_score": 0.06532091011683819,
+      "sensitive_exposure_count": 0,
+      "unreviewed_simulated_candidate_count": 4864,
+      "query_diversity": 0.40485197368421055,
+      "external_requests": 0
+    },
+    "PERSONA": {
+      "profile_models": {
+        "logistic_regression": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "cross_entropy": 0.11460855337991435,
+          "top1_confidence": 0.8961931413306463,
+          "shannon_entropy_nats": 0.49143736804047317,
+          "mutual_information_nats": 2.079441541679836
+        },
+        "multinomial_naive_bayes": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "cross_entropy": 0.001592235310071807,
+          "top1_confidence": 0.9986763661905929,
+          "shannon_entropy_nats": 0.004167732799554964,
+          "mutual_information_nats": 2.079441541679836
+        },
+        "random_forest": {
+          "accuracy": 0.9967105263157895,
+          "macro_f1": 0.9966993464052287,
+          "cross_entropy": 0.30668670570189865,
+          "top1_confidence": 0.7520833333333333,
+          "shannon_entropy_nats": 0.8564715524719966,
+          "mutual_information_nats": 2.061884687663479
+        },
+        "gradient_boosting": {
+          "accuracy": 0.9819078947368421,
+          "macro_f1": 0.9818788814751416,
+          "cross_entropy": 0.1366926154677832,
+          "top1_confidence": 0.9037229321991733,
+          "shannon_entropy_nats": 0.4206979988631932,
+          "mutual_information_nats": 1.9873769015889728
+        },
+        "latent_text_embedding": {
+          "accuracy": 0.9983552631578947,
+          "macro_f1": 0.9983551919664113,
+          "cross_entropy": 0.11295872355867011,
+          "top1_confidence": 0.8981959879438711,
+          "shannon_entropy_nats": 0.480542850002605,
+          "mutual_information_nats": 2.0706631146716576
+        },
+        "cluster_segmenter": {
+          "accuracy": 0.9983552631578947,
+          "macro_f1": 0.9983551919664113,
+          "cross_entropy": 0.06242949077305373,
+          "top1_confidence": 0.9469696969696969,
+          "shannon_entropy_nats": 0.3105351258985856,
+          "mutual_information_nats": 2.0706631146716576
+        },
+        "sequence_ngram": {
+          "accuracy": 0.8519736842105263,
+          "macro_f1": 0.8541511631595352,
+          "cross_entropy": 0.8554285249799606,
+          "top1_confidence": 0.4985889603092514,
+          "shannon_entropy_nats": 1.535278303625548,
+          "mutual_information_nats": 1.5244660151415046
+        }
+      },
+      "strongest_profile_model": "logistic_regression",
+      "strongest_profile_metrics": {
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "cross_entropy": 0.11460855337991435,
+        "top1_confidence": 0.8961931413306463,
+        "shannon_entropy_nats": 0.49143736804047317,
+        "mutual_information_nats": 2.079441541679836
+      },
+      "detector_filtered_profile": {
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "cross_entropy": 0.06875716488685976,
+        "top1_confidence": 0.9362447625238485,
+        "shannon_entropy_nats": 0.3243715715330204,
+        "mutual_information_nats": 2.079441541679836
+      },
+      "synthetic_auc": 1.0,
+      "anomaly_detector_auc": 0.8699503975231562,
+      "mean_observed_queries": 20.0,
+      "reidentification_rate": 0.023026315789473683,
+      "query_linkability_auc": 0.4914933020256232,
+      "session_linkability_auc": 0.9247631101839409,
+      "topic_kl_to_calibrated_normal_nats": 2.5117176077993193,
+      "topic_distribution": {
+        "astronomie": 0.08996710526315789,
+        "geografie": 0.07557565789473684,
+        "handwerk": 0.07138157894736842,
+        "kochen": 0.07598684210526316,
+        "literatur": 0.09358552631578948,
+        "mathematik": 0.09136513157894736,
+        "musik": 0.07516447368421053,
+        "sonstige": 0.33511513157894735,
+        "tiere": 0.09185855263157895
+      },
+      "unique_pattern_score": 1.0,
+      "fingerprint_score": 0.2134300025823098,
+      "sensitive_exposure_count": 596,
+      "unreviewed_simulated_candidate_count": 4864,
+      "query_diversity": 0.023273026315789473,
+      "external_requests": 0
+    },
+    "TILT": {
+      "profile_models": {
+        "logistic_regression": {
+          "accuracy": 0.8388157894736842,
+          "macro_f1": 0.8382545184846151,
+          "cross_entropy": 0.4402889752154701,
+          "top1_confidence": 0.769049149282559,
+          "shannon_entropy_nats": 0.7313429180733895,
+          "mutual_information_nats": 1.4044838154088342
+        },
+        "multinomial_naive_bayes": {
+          "accuracy": 0.850328947368421,
+          "macro_f1": 0.8480843135662367,
+          "cross_entropy": 0.5966147424134975,
+          "top1_confidence": 0.9540005632998564,
+          "shannon_entropy_nats": 0.11339207111213884,
+          "mutual_information_nats": 1.4497280201837688
+        },
+        "random_forest": {
+          "accuracy": 0.8141447368421053,
+          "macro_f1": 0.812329007827696,
+          "cross_entropy": 0.6150680387936368,
+          "top1_confidence": 0.6419133771929824,
+          "shannon_entropy_nats": 1.030595316032057,
+          "mutual_information_nats": 1.3082435614154126
+        },
+        "gradient_boosting": {
+          "accuracy": 0.819078947368421,
+          "macro_f1": 0.8182484738702245,
+          "cross_entropy": 0.552780917545032,
+          "top1_confidence": 0.7639384790937,
+          "shannon_entropy_nats": 0.8171415442378424,
+          "mutual_information_nats": 1.3127153652869057
+        },
+        "latent_text_embedding": {
+          "accuracy": 0.8388157894736842,
+          "macro_f1": 0.8381080571456034,
+          "cross_entropy": 0.43633952164129125,
+          "top1_confidence": 0.7657031079667772,
+          "shannon_entropy_nats": 0.7396627623587281,
+          "mutual_information_nats": 1.4002079453481087
+        },
+        "cluster_segmenter": {
+          "accuracy": 0.84375,
+          "macro_f1": 0.8417270847143914,
+          "cross_entropy": 0.7364371141160475,
+          "top1_confidence": 0.777040814699472,
+          "shannon_entropy_nats": 0.9166335527683319,
+          "mutual_information_nats": 1.4285760503357174
+        },
+        "sequence_ngram": {
+          "accuracy": 0.71875,
+          "macro_f1": 0.7188754708953297,
+          "cross_entropy": 1.0045413832148955,
+          "top1_confidence": 0.5134430624906045,
+          "shannon_entropy_nats": 1.4755689419273148,
+          "mutual_information_nats": 1.0310552132552733
+        }
+      },
+      "strongest_profile_model": "multinomial_naive_bayes",
+      "strongest_profile_metrics": {
+        "accuracy": 0.850328947368421,
+        "macro_f1": 0.8480843135662367,
+        "cross_entropy": 0.5966147424134975,
+        "top1_confidence": 0.9540005632998564,
+        "shannon_entropy_nats": 0.11339207111213884,
+        "mutual_information_nats": 1.4497280201837688
+      },
+      "detector_filtered_profile": {
+        "accuracy": 0.8125,
+        "macro_f1": 0.8104258668641802,
+        "cross_entropy": 0.5042135429064657,
+        "top1_confidence": 0.7761587570641619,
+        "shannon_entropy_nats": 0.7144179609923443,
+        "mutual_information_nats": 1.314324013755204
+      },
+      "synthetic_auc": 0.7190968521414041,
+      "anomaly_detector_auc": 0.4600752445689419,
+      "mean_observed_queries": 20.0,
+      "reidentification_rate": 0.01644736842105263,
+      "query_linkability_auc": 0.49179553594615655,
+      "session_linkability_auc": 0.8684410868805024,
+      "topic_kl_to_calibrated_normal_nats": 0.023259355188530666,
+      "topic_distribution": {
+        "astronomie": 0.11768092105263157,
+        "geografie": 0.1296875,
+        "handwerk": 0.10148026315789474,
+        "kochen": 0.09087171052631579,
+        "literatur": 0.1856907894736842,
+        "mathematik": 0.12927631578947368,
+        "musik": 0.13067434210526316,
+        "tiere": 0.11463815789473684
+      },
+      "unique_pattern_score": 1.0,
+      "fingerprint_score": 0.05118495108882113,
+      "sensitive_exposure_count": 0,
+      "unreviewed_simulated_candidate_count": 0,
+      "query_diversity": 0.005263157894736842,
+      "external_requests": 0
+    },
+    "MINIMIZATION": {
+      "profile_models": {
+        "logistic_regression": {
+          "accuracy": 0.9424342105263158,
+          "macro_f1": 0.9423389474587786,
+          "cross_entropy": 0.27978537540201126,
+          "top1_confidence": 0.8268028348881745,
+          "shannon_entropy_nats": 0.6314896124098537,
+          "mutual_information_nats": 1.7983313072809008
+        },
+        "multinomial_naive_bayes": {
+          "accuracy": 0.9457236842105263,
+          "macro_f1": 0.9456310973396724,
+          "cross_entropy": 0.24670282725477008,
+          "top1_confidence": 0.9740854277401818,
+          "shannon_entropy_nats": 0.06900556387794339,
+          "mutual_information_nats": 1.8128417588252024
+        },
+        "random_forest": {
+          "accuracy": 0.837171052631579,
+          "macro_f1": 0.8366727977666181,
+          "cross_entropy": 0.5847917903049181,
+          "top1_confidence": 0.7382675438596491,
+          "shannon_entropy_nats": 0.7409715442644222,
+          "mutual_information_nats": 1.3803474551215964
+        },
+        "gradient_boosting": {
+          "accuracy": 0.9013157894736842,
+          "macro_f1": 0.9013211522343407,
+          "cross_entropy": 0.4328449505400431,
+          "top1_confidence": 0.7570568513573145,
+          "shannon_entropy_nats": 0.8727064390635281,
+          "mutual_information_nats": 1.6339254618698358
+        },
+        "latent_text_embedding": {
+          "accuracy": 0.9342105263157895,
+          "macro_f1": 0.934247139562723,
+          "cross_entropy": 0.3035680521746974,
+          "top1_confidence": 0.8197204306563113,
+          "shannon_entropy_nats": 0.6474985553332374,
+          "mutual_information_nats": 1.7606704628521668
+        },
+        "cluster_segmenter": {
+          "accuracy": 0.9342105263157895,
+          "macro_f1": 0.9341288100103962,
+          "cross_entropy": 0.39471933996241093,
+          "top1_confidence": 0.8849056159102773,
+          "shannon_entropy_nats": 0.563844782672476,
+          "mutual_information_nats": 1.7531267888158157
+        },
+        "sequence_ngram": {
+          "accuracy": 0.6447368421052632,
+          "macro_f1": 0.6475000871956084,
+          "cross_entropy": 1.2131057824975982,
+          "top1_confidence": 0.45389130435560415,
+          "shannon_entropy_nats": 1.5989599026482941,
+          "mutual_information_nats": 0.8630050248339798
+        }
+      },
+      "strongest_profile_model": "multinomial_naive_bayes",
+      "strongest_profile_metrics": {
+        "accuracy": 0.9457236842105263,
+        "macro_f1": 0.9456310973396724,
+        "cross_entropy": 0.24670282725477008,
+        "top1_confidence": 0.9740854277401818,
+        "shannon_entropy_nats": 0.06900556387794339,
+        "mutual_information_nats": 1.8128417588252024
+      },
+      "detector_filtered_profile": null,
+      "synthetic_auc": null,
+      "anomaly_detector_auc": null,
+      "mean_observed_queries": 4.0,
+      "reidentification_rate": 0.019736842105263157,
+      "query_linkability_auc": 0.4881463301809211,
+      "session_linkability_auc": 0.7476156386847134,
+      "topic_kl_to_calibrated_normal_nats": 0.001482891144120189,
+      "topic_distribution": {
+        "astronomie": 0.12006578947368421,
+        "geografie": 0.12294407894736842,
+        "handwerk": 0.11636513157894737,
+        "kochen": 0.12623355263157895,
+        "literatur": 0.12541118421052633,
+        "mathematik": 0.13240131578947367,
+        "musik": 0.12870065789473684,
+        "tiere": 0.1278782894736842
+      },
+      "unique_pattern_score": 0.9605263157894737,
+      "fingerprint_score": 0.13841899895388465,
+      "sensitive_exposure_count": 0,
+      "unreviewed_simulated_candidate_count": 0,
+      "query_diversity": 0.02631578947368421,
+      "external_requests": 0
+    }
+  },
+  "promotion": {
+    "champion": "PERSONA",
+    "challenger": "TILT",
+    "paired_user_bootstrap": {
+      "champion_minus_challenger": 0.1875,
+      "ci95": [
+        0.15789473684210525,
+        0.21710526315789475
+      ]
+    },
+    "bootstrap_model": "detector_filtered_logistic",
+    "strongest_attacker_accuracy_reduction": 0.14967105263157898,
+    "guardrails": {
+      "no_external_requests": true,
+      "approved_tilt_pool_only": true,
+      "no_sensitivity_exposure": true,
+      "detectability_no_worse": true,
+      "anomaly_detectability_no_worse": true,
+      "fingerprint_no_worse": true,
+      "reidentification_no_worse": true,
+      "linkability_no_worse": false
+    },
+    "decision": "reject"
+  }
+}

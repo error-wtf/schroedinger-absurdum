@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.env
+*.sqlite3*
+*.pem
+# The bundled Ed25519 verification key is public; no other PEM is tracked.
+!/PERSONA_PUBLISHER.pem
+*.key
+*.jks
+*.keystore
+android/.gradle/
+android/**/build/
+android/local.properties
+custom_personas/
+.source-cache/
+.snapshots/
+.maintenance/
+.shield/
+shield-evidence/
+dist/

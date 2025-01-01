@@ -1,0 +1,9 @@
+[Unit]
+Description=Draft local SCHROEDINGER persona maintenance
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/schroedinger-mcp
+ExecStart=%h/.local/share/schroedinger-mcp/.venv/bin/python -B weekly_worker.py generate
+TimeoutStartSec=25min
+NoNewPrivileges=yes

@@ -1,0 +1,34 @@
+{
+  "identity": [
+    "männlich",
+    "weiblich",
+    "KI",
+    "Tier",
+    "Trans-Mensch"
+  ],
+  "epoch": [
+    "Antike",
+    "1600",
+    "1920",
+    "1984",
+    "2026",
+    "2073",
+    "2400"
+  ],
+  "world": [
+    "Erde",
+    "Alpha Centauri",
+    "Shadowrun",
+    "Star Wars",
+    "Mattiswald",
+    "alternative Zeitlinie"
+  ],
+  "mode": [
+    "konsistent",
+    "story",
+    "crossover",
+    "satirisch",
+    "absurd",
+    "philosophisch"
+  ]
+}
