@@ -1,0 +1,10 @@
+{
+  "astronomie": ["wann sieht man den vollmond", "wie entstehen sternschnuppen", "planeten im sonnensystem reihenfolge", "warum leuchten sterne", "mondphasen einfach erklärt", "wie groß ist die milchstraße", "sternbilder am nachthimmel finden", "wie funktioniert ein teleskop"],
+  "tiere": ["was fressen eichhörnchen", "warum schnurren katzen", "wie schlafen delfine", "was machen ameisen im winter", "vogelfedern bestimmen", "wie bauen vögel ein nest", "wie alt werden schildkröten", "wie lebt ein regenwurm"],
+  "musik": ["wie zählt man einen walzer", "was ist ein quintenzirkel", "taktarten einfach erklärt", "wie klingt ein kontrabass", "warum klingen instrumente unterschiedlich", "noten lesen für anfänger", "wie funktioniert eine schallplatte", "was ist eine tonleiter"],
+  "handwerk": ["papierflieger falten anleitung", "kleister aus mehl machen", "wie flickt man ein loch im stoff", "pappschachtel selber falten", "buch aus papier binden", "welcher knoten hält gut", "wie faltet man einen umschlag", "holzoberfläche von hand schleifen"],
+  "literatur": ["was ist ein reimschema", "unterschied märchen und sage", "wie schreibt man ein haiku", "kurzgeschichte typische merkmale", "wie funktioniert eine rahmenerzählung", "was macht einen erzähler unzuverlässig", "wie gliedert man eine buchbesprechung", "was ist ein lesetagebuch"],
+  "mathematik": ["wie berechnet man einen kreisumfang", "warum ist null gerade", "brüche addieren beispiele", "wie zeichnet man ein regelmäßiges sechseck", "was sind primzahlen", "dreieck flächeninhalt berechnen", "symmetrie einfach erklärt", "was bedeutet eine negative zahl"],
+  "kochen": ["wie kocht man linsen", "warum geht brotteig auf", "was passt zu kürbis", "apfelmus selber machen", "einfache suppe aus gemüseresten", "wie trocknet man kräuter", "kartoffeln im ofen garen", "wie wird reis locker"],
+  "geografie": ["warum gibt es gezeiten", "wie entstehen dünen", "was ist ein flussdelta", "warum ist meerwasser salzig", "wie liest man eine landkarte", "warum haben berge schnee", "wie entsteht ein fjord", "was zeigt eine höhenlinie"]
+}

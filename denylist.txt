@@ -1,0 +1,15 @@
+# Conservative exact token/phrase filter; review weekly. Not a complete safety classifier.
+porn
+porno
+pornografie
+pornography
+xxx
+escort
+casino
+sportwetten
+gambling
+betting
+lootbox
+passwort stehlen
+credential theft
+malware download

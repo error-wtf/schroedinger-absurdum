@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application' version '8.11.1'
+    id 'com.chaquo.python' version '17.2.0'
+}
+
+def core = rootProject.projectDir.parentFile
+def generatedPython = layout.buildDirectory.dir('generated/sharedPython')
+def generatedAssets = layout.buildDirectory.dir('generated/sharedAssets')
+
+android {
+    namespace 'wtf.error.schroedinger'
+    compileSdk 36
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    defaultConfig {
+        applicationId 'wtf.error.schroedinger'
+        minSdk 24
+        targetSdk 36
+        versionCode 800
+        versionName '0.8.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    sourceSets.main.assets.srcDir(generatedAssets)
+}
+
+chaquopy {
+    defaultConfig { version = '3.13' }
+    sourceSets { main { srcDir(generatedPython) } }
+}
+
+tasks.register('syncSharedPython', Sync) {
+    from(core) {
+        include 'engine.py', 'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json'
+    }
+    into(generatedPython)
+}
+tasks.register('syncSharedAssets', Sync) {
+    from(core) { include 'personas/**', 'denylist.txt', 'persona_axes.json', 'public-release/LICENSE' }
+    into(generatedAssets.map { it.dir('seed') })
+}
+tasks.named('preBuild').configure { dependsOn('syncSharedPython', 'syncSharedAssets') }
+tasks.configureEach {
+    if (name.startsWith('merge') && name.endsWith('PythonSources')) dependsOn('syncSharedPython')
+    if (name.startsWith('merge') && name.endsWith('Assets')) dependsOn('syncSharedAssets')
+}

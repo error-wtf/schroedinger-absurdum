@@ -1,0 +1,13 @@
+**
+!requirements-mcp.txt
+!persona_mcp.py
+!engine.py
+!snapshot_verify.py
+!personas/
+!personas/**
+!denylist.txt
+!CHANGELOG.md
+!public-release/
+!public-release/LICENSE
+!self-hosting/
+!self-hosting/Dockerfile

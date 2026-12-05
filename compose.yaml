@@ -1,0 +1,17 @@
+services:
+  persona:
+    build:
+      context: .
+      dockerfile: self-hosting/Dockerfile
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8000}:8000"
+    command: ["--host", "localhost:${MCP_PORT:-8000}", "--host", "127.0.0.1:${MCP_PORT:-8000}"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    init: true
+    restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 64
+    logging:
+      driver: "none"

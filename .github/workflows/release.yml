@@ -1,0 +1,67 @@
+name: Build and verify SCHRÖDINGER
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-benchmark.txt -r requirements-maintenance.txt -r requirements-mcp.txt
+      - run: python -X utf8 -m unittest discover -s tests
+      - run: python -X utf8 engine.py benchmark --users 80 --output smoke.json
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+      - run: python packaging/build.py zip dist
+      - if: runner.os == 'Linux'
+        run: |
+          sh launchers/run.sh sample --count 1
+          python packaging/build.py deb dist
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          python packaging/build.py exe dist
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./launchers/run.ps1 sample --count 1
+      - if: runner.os == 'macOS'
+        run: |
+          sh launchers/run.sh sample --count 1
+          python packaging/build.py dmg dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schroedinger-${{ matrix.os }}
+          path: |
+            dist/
+            smoke.json
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - run: gradle -p android --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schroedinger-android-review
+          path: android/app/build/outputs/apk/debug/*.apk
