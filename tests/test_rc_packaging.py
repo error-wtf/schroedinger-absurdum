@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -41,3 +42,17 @@ class ReleasePackaging(unittest.TestCase):
                                  dst / 'data/data/com.termux/files/usr/lib/schroedinger/engine.py')
             self.assertTrue(launcher.is_file())
             self.assertTrue(core.is_file())
+
+    @unittest.skipUnless(shutil.which('dpkg-deb') and sys.platform.startswith('linux'), 'Debian package tooling')
+    def test_installed_launcher_keeps_bytecode_out_of_the_payload(self):
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            deb = self.build('deb', work / 'packages')
+            dst = work / 'unpacked'
+            subprocess.run(['dpkg-deb', '-x', deb, dst], check=True)
+            env = {**os.environ, 'SCHROEDINGER_DATA_DIR': str(work / 'profile')}
+            env.pop('PYTHONDONTWRITEBYTECODE', None)
+            env.pop('PYTHONPYCACHEPREFIX', None)
+            subprocess.run([dst / 'usr/bin/schroedinger', 'lab', '--users', '40', '--seed', '193'],
+                           env=env, stdout=subprocess.DEVNULL, check=True)
+            self.assertEqual([], list((dst / 'usr/lib/schroedinger').rglob('*.pyc')))

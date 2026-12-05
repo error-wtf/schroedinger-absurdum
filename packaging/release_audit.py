@@ -181,7 +181,23 @@ def expand(installer, dst, scratch):
             okay = vendor(['hdiutil', 'detach', str(mount)]) == 'pass' and okay
         return okay and any(dst.iterdir())
     if suffix in ('.exe', '.dmg'):
-        return vendor([flags, 'x', '-y', f'-o{dst}', str(installer)]) == 'pass' and any(dst.iterdir())
+        if vendor([flags, 'x', '-y', f'-o{dst}', str(installer)]) != 'pass':
+            return False
+        alias = dst / 'Applications'
+        if suffix == '.dmg' and alias.is_symlink():
+            # 7-Zip rewrites absolute symlinks during extraction. Validate the
+            # original APFS/HFS entry rather than allowing all extracted links.
+            listing = subprocess.run([flags, 'l', '-slt', '-ba', str(installer), 'Applications'],
+                                     capture_output=True, text=True, encoding='utf-8', timeout=30)
+            if listing.returncode != 0:
+                return False
+            records = [dict(line.split(' = ', 1) for line in block.splitlines() if ' = ' in line)
+                       for block in re.split(r'\r?\n\r?\n', listing.stdout)]
+            entries = [r for r in records if r.get('Path') == 'Applications']
+            if len(entries) != 1 or entries[0].get('Symbolic Link') != '/Applications':
+                return False
+            alias.unlink()  # Scratch extraction only; original image remains untouched.
+        return any(dst.iterdir())
     return False
 
 
