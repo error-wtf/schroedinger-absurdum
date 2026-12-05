@@ -197,13 +197,8 @@ jobs:
       - name: Native APK, Android 11 Activity, upgrade and uninstall
         run: |
           set -euxo pipefail
-          mkdir -p "$RUNNER_TEMP/android-old"
-          git archive "$BASELINE" | tar -xf - -C "$RUNNER_TEMP/android-old"
-          gradle -p "$RUNNER_TEMP/android-old/android" --no-daemon assembleDebug
-          gradle -p android --no-daemon assembleDebug
-          mkdir dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/BINGSI2-SCHROEDINGER-v0.8-RC1-Android-DEVELOPMENT.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/*.apk
+          # Cold-start the emulator before Gradle expands caches and builds both APKs.
+          # Emulator 37.3 enforces its userdata free-space minimum even for a 2 GiB AVD setting.
           acceleration=()
           if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; else acceleration=(-accel off); fi
           # Command-line tools and emulator must agree on the per-job AVD home.
@@ -223,12 +218,20 @@ jobs:
           emulator -list-avds | grep -Fx rc-test
           emulator -avd rc-test -port 5570 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect "${acceleration[@]}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'status=$?; if [[ $status != 0 ]]; then tail -n 100 "$RUNNER_TEMP/emulator.log"; fi' EXIT
+          trap 'status=$?; if [[ $status != 0 ]]; then tail -n 100 "$RUNNER_TEMP/emulator.log"; fi; kill "$emulator_pid" 2>/dev/null || true; wait "$emulator_pid" || true; exit "$status"' EXIT
           timeout 160 adb -s emulator-5570 wait-for-device &
           adb_pid=$!
           wait -n -p first_completed "$emulator_pid" "$adb_pid"
           test "$first_completed" = "$adb_pid"
           timeout 180 bash -c 'until [[ $(adb -s emulator-5570 shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          df -m "$ANDROID_AVD_HOME"
+          mkdir -p "$RUNNER_TEMP/android-old"
+          git archive "$BASELINE" | tar -xf - -C "$RUNNER_TEMP/android-old"
+          gradle -p "$RUNNER_TEMP/android-old/android" --no-daemon assembleDebug
+          gradle -p android --no-daemon assembleDebug
+          mkdir dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/BINGSI2-SCHROEDINGER-v0.8-RC1-Android-DEVELOPMENT.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/*.apk
           adb -s emulator-5570 shell input keyevent 82
           python packaging/android_smoke.py emulator-5570 --baseline-apk "$RUNNER_TEMP/android-old/android/app/build/outputs/apk/debug/app-debug.apk" --apk dist/BINGSI2-SCHROEDINGER-v0.8-RC1-Android-DEVELOPMENT.apk --uninstall
           python packaging/release_audit.py . dist/*.apk --structural-only

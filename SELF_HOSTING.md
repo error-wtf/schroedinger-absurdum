@@ -29,9 +29,11 @@ sind DNS, bestehende Dienste, Zertifikate, Backups, Firewall und Ressourcen
 zu prüfen. Der Server darf keine privaten Dienste oder Verwaltungsdaten
 als Mounts oder Umgebungsvariablen erhalten.
 
-`self-hosting/backup.py QUELLE NEUES_ZIEL` kopiert eine gestoppte Bibliothek
-ohne virtuelle Umgebung; zum Restore nutze denselben Befehl mit dem
-Backup als Quelle. `self-hosting/uninstall.py` markiert die Installation
+`self-hosting/backup.py QUELLE NEUES_ZIEL` kopiert eine gestoppte öffentliche
+Bibliothek ohne virtuelle Umgebung oder administrative Daten. Für den Restore
+verwende `python self-hosting/backup.py BACKUP NEUES_ZIEL --restore`; dabei
+werden die Dateihashes vor dem Bereitstellen des Zielverzeichnisses geprüft.
+`self-hosting/uninstall.py` markiert die Installation
 als außer Betrieb und behält die Daten. Benutzer-Units werden vom
 Betreiber separat aktiviert und gestoppt.
 
