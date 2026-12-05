@@ -2,9 +2,8 @@
 
 Eine Quelle kann der eingebettete Offline-Korpus, ein eigenes Persona-Paket
 oder ein lesender MCP sein. Es gibt keine notwendige Verbindung zu ERROR.WTF.
-Der vorgesehene offizielle Lesepunkt ist
-[schroedinger.piduncu.com/mcp](https://schroedinger.piduncu.com/mcp).
-Diese Dokumentation bestätigt keinen Produktionsbetrieb.
+Der optionale offizielle Lesepunkt ist https://persona.piduncu.com/mcp. Der
+[Persona Snapshot Manager](SNAPSHOT_FORMAT.md) kann zwischen mehreren Bibliotheken wechseln.
 
 Das Persona Studio der Desktop-App legt eigene Figuren im Datenordner unter
 `custom_personas` an. Die gleichen Dateien lassen sich mit einem Editor
@@ -26,8 +25,10 @@ Die CLI unterstützt dieselbe Funktion über `persona_sources.py refresh NAME`.
 Import/Export nutzt Daten-ZIPs mit drei Markdown-Dateien je Persona; Import
 verweigert Kollisionen mit eigenen oder gebündelten IDs.
 
-Lade ZIP, Signatur und Manifest getrennt über deinen GitHub-Release oder
-eine selbst gewählte statische HTTPS-Quelle. `fetch_snapshot.py` setzt
+## Ältere signierte CLI-Pfade
+
+Für separate lokale Administrator-Workflows kannst du ZIP, Signatur und Manifest
+getrennt laden. Für die App ist der [Snapshot Manager](SNAPSHOT_FORMAT.md) der Standard. `fetch_snapshot.py` setzt
 Downloads fort, wenn der Server einen stabilen ETag und Byte-Ranges liefert.
 Gib die vertrauenswürdige PEM-Publikumsdatei separat an:
 

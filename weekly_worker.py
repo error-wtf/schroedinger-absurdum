@@ -14,6 +14,7 @@ import unicodedata
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import engine
+from runtime_control import require_network_allowed
 from snapshot_updates import active_snapshot
 
 MODEL = 'gemma4:12b'
@@ -33,6 +34,7 @@ def call_ollama(endpoint, timeout, payload=None):
         raise ValueError('Invalid local Ollama port.')
     connection = http.client.HTTPConnection('127.0.0.1', port, timeout=timeout)
     try:
+        require_network_allowed()
         connection.request('POST' if payload is not None else 'GET', endpoint,
                            json.dumps(payload).encode() if payload is not None else None,
                            {'Content-Type': 'application/json'})

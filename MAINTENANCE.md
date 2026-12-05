@@ -61,3 +61,26 @@ Ein wegen Ressourcenknappheit abgebrochener echter Lauf bleibt BLOCKED.
 Benchmark-Ergebnisse sind lokale Simulationen, keine Garantie über Suchmaschinen
 oder Datenbroker. Ein abgelehnter Challenger blockiert nicht den Softwarebau;
 aktive Gewichte und historische Ablehnungen bleiben unverändert.
+
+## Unabhängiger Shield-Kandidatenworker
+
+`python3 shield_worker.py --storage ORDNER plan --profile standard --platform linux`
+zeigt den genauen Quellumfang und die Einwilligungsvorlage. `enroll` mit denselben
+Optionen plus `--approve DIGEST` erlaubt nur diese Downloads. `tick` wird separat
+manuell oder durch eine Benutzer-Aufgabenplanung aufgerufen, überspringt weitere
+Läufe innerhalb von sieben Tagen und erzeugt einen neuen unaktivierten Kandidaten.
+`stop` widerruft zukünftige Läufe im angegebenen Speicher. Eine bereits laufende
+HTTPS-Antwort kann noch eintreffen; vor der Kandidatenablage wird STOP erneut geprüft.
+Für eine neue Genehmigung einen neuen privaten Speicher wählen. Keine neuen
+Domains werden anhand eines Modells automatisch gesperrt.
+
+Die getrennten Vorlagen `self-hosting/schroedinger-shield.service` und `.timer`
+werden nur nach Einwilligung als Benutzer-Einheiten eingerichtet, nie als Root-Job.
+Sie erwarten die systemweit installierte Python-Datei und unter
+`~/.local/share/schroedinger/shield-worker` die vorab erteilte Einwilligung.
+Der Timer prüft täglich, ob die Wochenfrist verstrichen ist, damit eine
+Laufzeitabweichung nicht versehentlich einen ganzen Wochenlauf auslässt.
+Windows/macOS können denselben `tick` mit ihrem gewählten Scheduler ausführen;
+der Android-Snapshot verspricht keinen permanenten Hintergrunddienst. Ein
+Worker-Fehler, eine falsche Prüfsumme oder ein neuer Quellenumfang überschreibt
+keinen alten Kandidaten und ändert keinen Resolver. Siehe [Architektur](ARCHITECTURE.md).

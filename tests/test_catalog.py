@@ -30,12 +30,13 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(library.db.close)
         app = make_server(library)
         manifest = await app.list_resources()
-        self.assertIn('catalog/manifest', str(manifest[0].uri))
+        self.assertIn('schroedinger://catalog/manifest', {str(resource.uri) for resource in manifest})
         tools = {tool.name for tool in await app.list_tools()}
         self.assertEqual(tools, {
             'get_manifest', 'list_personas', 'get_persona', 'list_categories',
             'list_stories', 'get_story', 'get_fragments', 'get_snapshot_manifest',
             'get_snapshot_delta', 'get_checksums', 'get_changelog', 'get_license', 'healthcheck',
+            'list_snapshots', 'get_latest_snapshot', 'get_persona_schema', 'get_custom_persona_template',
         })
         response = await app.call_tool('list_personas', {'offset': 0, 'limit': 5})
         self.assertIn('next_offset', str(response))

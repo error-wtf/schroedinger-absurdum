@@ -47,6 +47,11 @@ class Desktop:
         self.add_action(actions, 'DSGVO-Auskunft', lambda: data_rights.render('auskunft'))
         for name, run in (('Persona Studio', self.studio), ('Quellen', self.sources)):
             self.add_button(actions, name, run)
+        privacy = tk.Frame(window, bg=BG)
+        privacy.pack(fill='x', padx=24, pady=(0, 12))
+        self.add_button(privacy, 'Persona Snapshot Manager', self.snapshots)
+        self.add_button(privacy, 'Privacy Center / DNS Setup', self.privacy_center)
+        self.add_button(privacy, 'Lokaler Betrieb', self.runtime_panel)
         panel = tk.Frame(window, bg=PANEL)
         panel.pack(fill='both', expand=True, padx=26, pady=(0, 14))
         scrollbar = ttk.Scrollbar(panel)
@@ -67,6 +72,24 @@ class Desktop:
 
     def add_action(self, parent, label, action):
         return self.add_button(parent, label, lambda: self.run(action))
+
+    def snapshots(self):
+        from snapshot_ui import SnapshotPanel
+
+        try:
+            SnapshotPanel(self.window)
+        except (ValueError, OSError) as exc:
+            messagebox.showerror('Persona Snapshot Manager', str(exc), parent=self.window)
+
+    def privacy_center(self):
+        from shield_ui import PrivacyCenter
+
+        PrivacyCenter(self.window)
+
+    def runtime_panel(self):
+        from runtime_control import LocalRuntime
+
+        RuntimePanel(self.window, LocalRuntime(engine.ROOT, engine.DATA_ROOT))
 
     def edit_persona(self, *, replace=False):
         options = {'parent': self.window}
@@ -203,6 +226,64 @@ class Desktop:
 
     def close(self):
         self.executor.shutdown(wait=False, cancel_futures=True)
+        self.window.destroy()
+
+
+class RuntimePanel:
+    def __init__(self, parent, runtime):
+        self.runtime = runtime
+        self.window = tk.Toplevel(parent)
+        self.window.title('Lokale Persona-Rotation')
+        self.window.geometry('700x420')
+        self.window.transient(parent)
+        self.worker = ThreadPoolExecutor(max_workers=1)
+        self.job = None
+        self.after = None
+        self.window.protocol('WM_DELETE_WINDOW', self.close)
+        bar = ttk.Frame(self.window, padding=8)
+        bar.pack(fill='x')
+        for title, action in (('Start', 'start'), ('Pause', 'pause'), ('Fortsetzen', 'resume'),
+                              ('Stop', 'stop'), ('Notstopp', 'kill'), ('Entsperren', 'reset-kill')):
+            ttk.Button(bar, text=title, command=lambda a=action: self.command(a)).pack(side='left', padx=2)
+        self.status = tk.StringVar(value='Status wird geladen …')
+        ttk.Label(self.window, textvariable=self.status, padding=8).pack(anchor='w')
+        ttk.Label(self.window, text='Alle Kandidaten bleiben lokal. Kein Browserstart, keine Netzwerkanfragen.').pack(anchor='w', padx=8)
+        self.view = tk.Text(self.window, wrap='word', height=10, state='disabled')
+        self.view.pack(fill='both', expand=True, padx=8, pady=8)
+        self.refresh()
+
+    def command(self, action):
+        if self.job is not None and not self.job.done():
+            if action != 'kill':
+                return
+            # A bounded generation transaction already in progress may complete;
+            # the stop is persisted immediately afterwards before another tick.
+        self.job = self.worker.submit(self.runtime.action, action)
+
+    def sample(self):
+        self.runtime.tick()
+        return self.runtime.status()
+
+    def refresh(self):
+        if self.job is not None and self.job.done():
+            try:
+                report = self.job.result()
+                self.status.set(f"{report['state']} · Zyklen {report['cycles']} · {report['active_persona'] or '—'}")
+                self.view.configure(state='normal')
+                self.view.delete('1.0', 'end')
+                self.view.insert('1.0', show_json(report['candidates']))
+                self.view.configure(state='disabled')
+            except Exception as exc:
+                self.status.set(f'Lokaler Vorgang fehlgeschlagen: {exc}')
+            self.job = None
+        if self.job is None:
+            self.job = self.worker.submit(self.sample)
+        self.after = self.window.after(1000, self.refresh)
+
+    def close(self):
+        if self.after is not None:
+            self.window.after_cancel(self.after)
+        self.worker.shutdown(wait=False)
         self.window.destroy()
 
 

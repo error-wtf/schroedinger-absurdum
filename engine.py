@@ -29,10 +29,10 @@ def rows(path):
             if len(parts)==3 and parts[0] not in ('section','---') and not parts[0].startswith('-'):
                 yield parts
 
-def indexed_folders(corpus, custom=None, federation=()):
+def indexed_folders(corpus, custom=None, federation=(), *, layers=()):
     folders = {}
-    # First match wins across ordered sources; own data and the official corpus take priority.
-    for layer in (custom, corpus, *federation):
+    # First match wins across ordered sources; own edits take priority and immutable libraries stay separate.
+    for layer in (custom, *layers, corpus, *federation):
         if layer is None or not layer.is_dir() or layer.is_symlink():
             continue
         for folder in sorted(layer.iterdir()):
@@ -42,13 +42,13 @@ def indexed_folders(corpus, custom=None, federation=()):
     return list(folders.values())
 
 
-def index(db, words, corpus=None, custom=None, federation=(), *, stamp=None):
+def index(db, words, corpus=None, custom=None, federation=(), *, stamp=None, layers=()):
     # Stream Markdown, never load large files into RAM. Commit atomically.
     with db:
         db.execute('BEGIN IMMEDIATE')
         db.execute('CREATE TABLE IF NOT EXISTS fragments(id INTEGER PRIMARY KEY, persona TEXT, section TEXT, kind TEXT, value TEXT, UNIQUE(persona,section,kind,value))')
         db.execute('DELETE FROM fragments')
-        for p in sorted(indexed_folders(corpus or ROOT / 'personas', custom, federation)):
+        for p in sorted(indexed_folders(corpus or ROOT / 'personas', custom, federation, layers=layers)):
             if not p.is_dir(): continue
             for name,cap in CAPS.items():
                 f=p/name
@@ -120,6 +120,9 @@ def reserve_external_search(db):
         db.execute('INSERT OR REPLACE INTO external_limit VALUES (1, ?)', (now,))
 
 def open_search(url):
+    from runtime_control import require_network_allowed
+
+    require_network_allowed(DATA_ROOT)
     termux_opener = shutil.which('termux-open-url')
     try:
         if termux_opener:
@@ -134,14 +137,16 @@ def open_search(url):
 @contextmanager
 def open_catalog(resource_root, data_root, *, snapshot=None, rebuild=False):
     from persona_sources import cached_folders
+    from snapshot_manager import active_layers
 
     data_root.mkdir(parents=True, exist_ok=True)
     words = deny_words(resource_root)
     corpus = (snapshot or resource_root) / 'personas'
     custom = data_root / 'custom_personas'
     sources = cached_folders(data_root)
+    layers = active_layers(data_root)
     fingerprint = []
-    for p in indexed_folders(corpus, custom, sources):
+    for p in indexed_folders(corpus, custom, sources, layers=layers):
         f = (p / 'queries.md').stat()
         fingerprint.append((str(p), f.st_size, f.st_mtime_ns, f.st_ino))
     stamp = hashlib.sha256(repr((words, fingerprint)).encode('utf-8')).hexdigest()
@@ -151,7 +156,7 @@ def open_catalog(resource_root, data_root, *, snapshot=None, rebuild=False):
         if rebuild or db.execute('PRAGMA user_version').fetchone()[0] != INDEX_VERSION or (
             db.execute('SELECT digest FROM index_stamp WHERE id=1').fetchone() != (stamp,)
         ):
-            index(db, words, corpus, custom, sources, stamp=stamp)
+            index(db, words, corpus, custom, sources, stamp=stamp, layers=layers)
         yield db
 
 
@@ -204,6 +209,20 @@ def deny_words(resource_root=ROOT):
     ]
 
 def main():
+    if sys.argv[1:] == ['--version']:
+        from version import VERSION
+
+        print(VERSION)
+        return
+    if sys.argv[1:2] == ['snapshots']:
+        from snapshot_cli import main as snapshots_main
+        snapshots_main(sys.argv[2:])
+        return
+    if sys.argv[1:2] == ['runtime']:
+        from runtime_control import main as runtime_main
+
+        runtime_main(sys.argv[2:])
+        return
     if sys.argv[1:] == ['gui']:
         from desktop import main as gui_main
 
@@ -230,6 +249,13 @@ def main():
         parser.error('Eine einzelne Browserübergabe erfordert --allow-external.')
     words = deny_words()
     from snapshot_updates import active_snapshot
+    if args.mode == 'open':
+        from runtime_control import require_network_allowed
+
+        try:
+            require_network_allowed(DATA_ROOT)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     DATA_ROOT.mkdir(parents=True, exist_ok=True)
     snapshot = active_snapshot(args.snapshot_store)
@@ -250,7 +276,10 @@ def main():
                 }[args.engine]
                 with closing(sqlite3.connect(DATA_ROOT / 'handoff.sqlite3', timeout=30)) as limiter:
                     reserve_external_search(limiter)
-                open_search(base + urlencode({'q': phrase}))
+                try:
+                    open_search(base + urlencode({'q': phrase}))
+                except ValueError as exc:
+                    parser.error(str(exc))
             return
 
         previous = None

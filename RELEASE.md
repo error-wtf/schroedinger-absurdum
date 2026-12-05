@@ -1,21 +1,13 @@
-# Öffentlicher Quellstand und separate Paketfreigabe
+# Release-Kandidaten und Distribution
 
-Das öffentliche GitHub-Repository stellt den Quellcode bereit. Das ist keine
-Freigabe für Installer, APKs oder signierte Persona-Snapshots. Die Paket-Jobs
-in [GitHub Actions](.github/workflows/release.yml) sind auf private
-Repositories beschränkt. Der Workflow veröffentlicht keine GitHub-Releases.
-
-Private Release-Kandidaten werden aus einem sauberen Git-Checkout gebaut.
-`packaging/build.py` verwendet für Python, Windows-Portable, Linux-DEB,
-Termux-DEB, Windows-Setup, AppImage und macOS-App/DMG dieselbe explizite
-Datei-Allowlist. Der APK-Build hat eine separate Gradle-Liste, die auf
-denselben Korpus beschränkt ist. Die Paket-Jobs prüfen die erzeugten Formate
-vor dem Artefakt-Upload. Die lokale Prüfung untersucht zusätzlich die von HEAD
-erreichbare Git-Historie und rekursiv entpackte Pakete mit mehreren Offline-
-Scannern. `--structural-only` allein ersetzt diese Prüfung nicht.
-
-Die Lizenz steht im Repository im Wurzelverzeichnis (`LICENSE`). Pakete
-behalten dieselben Lizenzbedingungen in `public-release/LICENSE`.
+Die Pakete entstehen aus einer eingefrorenen Quellrevision. `packaging/build.py` verwendet
+für Python, Windows-Portable, Linux-DEB, Termux-DEB, Windows-Setup,
+AppImage und das macOS-App/DMG dieselbe explizite Datei-Allowlist. Der
+APK-Build hat eine separate, auf denselben Korpus beschränkte Gradle-Liste.
+CI führt Quell- und Plattformprüfungen durch; sie veröffentlicht keine Releases.
+Die Freigabeprüfung erfasst tatsächlich erzeugte Formate, die Git-Historie
+und rekursiv entpackte Pakete mit mehreren Offline-Scannern. `--structural-only`
+allein ist kein freigebender lokaler Mehrscanner-Bericht.
 
 1. Erzeuge eine frische Staging-Struktur mit `python packaging/build.py clean PRUEFORDNER`.
    Der Builder verwendet eine Datei-Allowlist und einen neuen initialen
@@ -36,5 +28,5 @@ behalten dieselben Lizenzbedingungen in `public-release/LICENSE`.
    eine Veröffentlichung.
 
 Der öffentliche Container benötigt keinen Zugriff auf interne Dienste.
-Der vorgesehene offizielle Lesepunkt ist
-[schroedinger.piduncu.com/mcp](https://schroedinger.piduncu.com/mcp).
+Der optionale offizielle Lesepunkt ist https://persona.piduncu.com/mcp.
+Softwarepakete und Datenversionen sind unabhängig. Siehe [Release Notes](RELEASE_NOTES.md).

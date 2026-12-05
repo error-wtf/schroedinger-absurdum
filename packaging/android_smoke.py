@@ -21,6 +21,7 @@ def main():
     p.add_argument('--apk')
     p.add_argument('--baseline-apk', help='Install a real older development APK before testing an upgrade')
     p.add_argument('--uninstall', action='store_true')
+    p.add_argument('--shield', action='store_true', help='Exercise Android DNS setup previews without changing settings')
     a = p.parse_args()
     if a.baseline_apk and not a.apk:
         p.error('--baseline-apk requires a candidate --apk')
@@ -92,6 +93,30 @@ def main():
                 re.search(r'"external_requests"\s*:\s*0', text))
     print('ANDROID_ACTIVITY_SAMPLE_LAB_OK', adb('shell', 'getprop', 'ro.build.version.release').strip(),
           adb('shell', 'getprop', 'ro.product.cpu.abi').strip())
+    if a.shield:
+        fields = ('private_dns_mode', 'private_dns_specifier')
+        previous_dns = tuple(adb('shell', 'settings', 'get', 'global', field).strip() for field in fields)
+        press('Privacy Center / DNS Setup')
+        choices = ('Bestehenden DNS unverändert beibehalten', 'Eigenen DNS / Pi-hole / AdGuard Home verwenden',
+                   'Kostenlosen öffentlichen AdGuard DNS verwenden', 'AdGuard Home einrichten (Anleitung)',
+                   'DNS-Einrichtung überspringen')
+        menu = nodes()
+        assert set(choices) <= {n.get('text') for n in menu if n.get('package') == APP}
+        assert any(n.get('text') == choices[0] and n.get('checked') == 'true' for n in menu)
+        press(choices[0])
+        wait_output('Keep DNS', lambda text: 'keine DNS- oder VPN-Änderung' in text and 'Resolver: —' in text)
+        press('Privacy Center / DNS Setup')
+        press(choices[1])
+        press('Primäre IPv4/IPv6-Adresse')
+        adb('shell', 'input', 'text', '192.0.2.14')
+        press('Sekundäre IPv4/IPv6-Adresse')
+        adb('shell', 'input', 'text', '2001:db8::14')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        press('Entwurf erzeugen')
+        wait_output('Custom DNS', lambda text: '192.0.2.14, 2001:db8::14' in text and
+                    'keine DNS- oder VPN-Änderung' in text)
+        assert previous_dns == tuple(adb('shell', 'settings', 'get', 'global', field).strip() for field in fields)
+        print('ANDROID_DNS_KEEP_CUSTOM_NO_CONFIGURATION_CHANGE_OK')
     if a.uninstall:
         assert 'Success' in adb('uninstall', APP)
         assert APP not in adb('shell', 'pm', 'list', 'packages', APP)

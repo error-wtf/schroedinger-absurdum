@@ -15,7 +15,19 @@ The fictional personas oppose manipulative behaviour, gaslighting, abuse of powe
 - **Python Snapshot:** no AI, account, GPU or supervisor required. Includes a curated persona corpus and a local query generator.
 - **Local AI edition (planned):** optional local model for extending the corpus. No cloud fallback.
 
-New curated snapshots may appear at irregular intervals through GitHub Releases, maintained by error.wtf. If your generated content stream becomes repetitive, download a newer snapshot. Updates are voluntary; the software does not promise to change advertising or recommendation feeds. Preserve your custom personas separately.
+New curated snapshots can be published independently of the app. The optional official Persona MCP is https://persona.piduncu.com/mcp. See the [Download Center](../DOWNLOADS.md) and [Snapshot Manager](../SNAPSHOT_FORMAT.md). Your own personas, snapshots, DNS providers, models and MCP servers remain supported; no mandatory cloud or app telemetry. The software does not promise to change advertising or recommendation feeds.
+
+## Privacy Shield (development)
+
+Prevention comes first, and Persona Obfuscation complements it. The four layers
+are prevention, optional local discovery, obfuscation research and data rights.
+Keep your current DNS by default; custom resolvers and skipping setup remain
+available on Linux, Windows, macOS and Android. AdGuard is an optional choice,
+not a dependency. Preparation never changes DNS, installs a VPN or uses a hidden
+public fallback. Personas, local AI and own data sources remain independent.
+See [tested scope and limitations](../ARCHITECTURE.md) and [list sources](../SHIELD_SOURCES.md).
+The rule and persona libraries are separate; an official read-only provider is
+optional and does not receive DNS histories, private queries or persona state.
 
 ## Quick start
 
@@ -27,15 +39,13 @@ absurd DIY phrase and sends it to your chosen search engine only after confirmat
 
 ## Inspiration
 
-These thumbnails come from YouTube. Click either image to open its video.
+[WHO ARE YOU? — video selected by the author](https://www.youtube.com/watch?v=gy-tX4wWs5I)
 
-[![Be who you want! – watch the video on YouTube](https://i.ytimg.com/vi/gy-tX4wWs5I/hqdefault.jpg)](https://www.youtube.com/watch?v=gy-tX4wWs5I)
-
-[![FrankOS inspiration – watch the video on YouTube](https://i.ytimg.com/vi/1PLPBU5DYVk/hqdefault.jpg)](https://www.youtube.com/watch?v=1PLPBU5DYVk)
+[FrankOS inspiration](https://www.youtube.com/watch?v=1PLPBU5DYVk)
 
 ## License
 
 Copyright © 2026 Lino Casu. License: [Anti-Capitalist Software License v1.4](https://anticapitalist.software/). Source-available, not OSI open source. The license text is included in LICENSE. Third-party assets require independent permission; verify image rights before publication. Do not imply ownership of third-party fictional characters.
 
 ## Platform support
-Python snapshot targets Linux, Windows, macOS and Android via Termux. Android background operation is limited. Native installers and APK are not included. No AI required.
+Python snapshot targets Linux, Windows, macOS and Android via Termux. Android background operation is limited. Native artifacts, actual tests and prerequisites are recorded per platform in the release manifest. ZIP launchers and the NSIS installer do not bundle Python or Tk. A development APK is not a production-signed release. See [Deutsch](../README.md) or [English](../README.en.md).
