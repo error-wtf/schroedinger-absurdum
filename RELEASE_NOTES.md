@@ -1,4 +1,14 @@
-# Notes for 0.9.0-rc.2
+# Notes for 0.9.0-rc.3
+
+This prerelease adds individually approved cleartext DNS, DoT and DoH diagnostics for a selected resolver. Encryption verifies the configured peer name and certificate; no secondary resolver, redirect, proxy or system change is implied. Keep current DNS is still the default. AdGuard Public and Family are separate optional third-party choices; local Pi-hole and other custom resolvers remain selectable. See [DNS diagnostics](DNS_DIAGNOSTICS.md) for the optional tools and Android preview limits.
+
+The local data-rights assistant adds drafts for GDPR Articles 18, 19 and 77. These are templates, not a case manager or a sending service. The build pipeline now preserves Unix executable permissions when collecting artifacts. Local candidates and simulated profiling metrics still do not establish an effect on a real profile.
+
+## Upgrade and availability
+
+Back up your existing profile before an update. Do not remove your old data directory; the application and Persona catalog have independent versions. For the actual downloads and limitations use the [Download Center](DOWNLOADS.md) and the release manifest. A Wine run is not native Windows validation; a portable macOS ZIP is not a DMG; a debug-signed APK is not a production distribution.
+
+## 0.9.0-rc.2 and independent Persona editions
 
 This prerelease separates persona data editions from application packages. The Persona Snapshot Manager includes optional ERROR.WTF and self-hosted/community libraries, previews, explicit downloads, offline integrity verification, install/activate, layered libraries and rollback. Own personas are stored separately and take precedence over a corpus. No official connection is needed to start or use the app.
 

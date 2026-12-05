@@ -1,3 +1,11 @@
+# 0.9.0-rc.3 — Consent-based DNS diagnostics
+
+- Separat erlaubter Resolver-Einzeltest für DNS, DoT und DoH, ohne Systemänderung, Redirect, Proxy oder Resolver-Fallback.
+- Optionaler Family-Entwurf zusätzlich zu öffentlichem AdGuard DNS, eigenen Resolvern und unveränderter bestehender Konfiguration.
+- Art. 18, 19 und 77 DSGVO als zusätzliche offline erzeugte Entwürfe. Kein automatischer Versand.
+- Der Artefaktsammler erhält Ausführungsrechte von direkt ausführbaren Ausgaben.
+- Persona-Dateneditionen bleiben unabhängig und werden durch das Software-Update nicht ersetzt.
+
 # 0.9.0-rc.2 — Persona Snapshot Manager
 
 - Optionaler offizieller Lesepunkt: https://persona.piduncu.com/mcp.

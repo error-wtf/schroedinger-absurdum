@@ -115,8 +115,14 @@ def main():
         press('Entwurf erzeugen')
         wait_output('Custom DNS', lambda text: '192.0.2.14, 2001:db8::14' in text and
                     'keine DNS- oder VPN-Änderung' in text)
+        press('Privacy Center / DNS Setup')
+        press('AdGuard Family Protection (optional)')
+        wait_output('Family preview', lambda text: 'Android Private DNS' in text and
+                    'family.adguard-dns.com' in text and 'hostname kopieren' in text.casefold() and
+                    'netzwerkeinstellungen öffnen' in text.casefold())
+        press('Schließen')
         assert previous_dns == tuple(adb('shell', 'settings', 'get', 'global', field).strip() for field in fields)
-        print('ANDROID_DNS_KEEP_CUSTOM_NO_CONFIGURATION_CHANGE_OK')
+        print('ANDROID_DNS_KEEP_CUSTOM_FAMILY_NO_CONFIGURATION_CHANGE_OK')
     if a.uninstall:
         assert 'Success' in adb('uninstall', APP)
         assert APP not in adb('shell', 'pm', 'list', 'packages', APP)

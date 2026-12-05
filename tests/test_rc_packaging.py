@@ -17,6 +17,19 @@ class ReleasePackaging(unittest.TestCase):
         subprocess.run([sys.executable, str(ROOT / 'packaging/build.py'), format_, str(dst)], check=True)
         return next(dst.iterdir())
 
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('true'), 'POSIX executable permissions')
+    def test_artifact_collection_keeps_executable_from_private_build(self):
+        with tempfile.TemporaryDirectory() as work:
+            command = (
+                'import sys, pathlib, os, shutil, subprocess; '
+                'sys.path.insert(0, sys.argv[1]); from build_all import copy_checked_artifact; '
+                'src = pathlib.Path(sys.argv[2]) / "test-executable"; '
+                'shutil.copyfile(shutil.which("true"), src); src.chmod(0o755); '
+                'os.umask(0o077); dst = src.with_name("test-delivered.AppImage"); '
+                'copy_checked_artifact(src, dst); subprocess.run([dst], check=True)'
+            )
+            subprocess.run([sys.executable, '-B', '-c', command, str(ROOT / 'packaging'), work], check=True)
+
     @unittest.skipUnless(shutil.which('git'), 'Git clean-room tooling')
     def test_publisher_is_in_clean_git_revision(self):
         with tempfile.TemporaryDirectory() as work:

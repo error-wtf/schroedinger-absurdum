@@ -31,7 +31,8 @@ PERSONA_FILES = ('PERSONA_SCHEMA.json', 'PERSONA_PUBLISHER.pem', 'PERSONA_CHANGE
                  'templates/personas/BEISPIEL/bio.md', 'templates/personas/BEISPIEL/stories.md',
                  'templates/personas/BEISPIEL/queries.md')
 PERSONA_DOCS = ('README.de.md', 'README.it.md', 'DOWNLOADS.md', 'FAQ.md', 'RELEASE_NOTES.md',
-                'PERSONA_SCHEMA.md', 'SNAPSHOT_FORMAT.md', 'ASSETS.md', 'assets/persona-snapshot-manager.png')
+                'PERSONA_SCHEMA.md', 'SNAPSHOT_FORMAT.md', 'ASSETS.md', 'assets/persona-snapshot-manager.png',
+                'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'SUPPORT.md', 'THIRD_PARTY_LICENSES.md')
 PERSONA_CLIENT = ('snapshot_catalog.py', 'snapshot_manager.py', 'snapshot_cli.py', 'snapshot_ui.py', 'ed25519_verify.py')
 FILES = (
     *PERSONA_FILES, *PERSONA_DOCS, *PERSONA_CLIENT,
@@ -65,6 +66,8 @@ FILES = (
     'android/settings.gradle', 'android/app/build.gradle', 'android/app/src/main/AndroidManifest.xml',
     'android/app/src/main/java/wtf/error/schroedinger/MainActivity.java',
     'android/app/src/main/python/mobile.py', 'android/app/src/main/python/snapshot_mobile.py', '.github/workflows/ci.yml',
+    '.github/ISSUE_TEMPLATE/bug.md', '.github/ISSUE_TEMPLATE/feature.md', '.github/ISSUE_TEMPLATE/persona.md',
+    '.github/pull_request_template.md',
 )
 CORPUS = ('personas/*/bio.md', 'personas/*/stories.md', 'personas/*/queries.md')
 MCP_FILES = (*CORPUS, *PERSONA_FILES, 'engine.py', 'version.py', 'persona_mcp.py', 'snapshot_verify.py',

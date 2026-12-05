@@ -55,6 +55,17 @@ def digest(path):
     return h.hexdigest()
 
 
+def copy_checked_artifact(source, destination):
+    shutil.copyfile(source, destination)
+    if os.name == 'posix':
+        mode = source.stat().st_mode & 0o777
+        destination.chmod(mode)
+        if destination.stat().st_mode & 0o777 != mode:
+            raise RuntimeError('Copy permission read-back failed.')
+    if digest(source) != digest(destination):
+        raise RuntimeError('Copy checksum read-back failed.')
+
+
 def write_json(path, value):
     temporary = path.with_suffix(path.suffix + '.new')
     with temporary.open('x', encoding='utf-8') as stream:
@@ -150,9 +161,7 @@ def main(argv=None):
             else:
                 state = 'BUILT'
                 for name in names:
-                    shutil.copyfile(stage / name, out / name)
-                    if digest(stage / name) != digest(out / name):
-                        raise RuntimeError('Copy read-back failed.')
+                    copy_checked_artifact(stage / name, out / name)
         for name in names:
             summary['artifacts'][name] = dict(kind=kind, build_status=state, reason=reason, exit_code=rc,
                                               test_status='NOT TESTED', sign_status='UNVERIFIED')
