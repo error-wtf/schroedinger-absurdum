@@ -3,6 +3,7 @@ import argparse
 import re
 import shlex
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 
 APP = 'wtf.error.schroedinger'
@@ -58,20 +59,37 @@ def main():
             assert adb('exec-out', 'run-as', APP, 'cat', f'{FIXTURE}/{name}') == body
         print('ANDROID_UPGRADE_TEST_PERSONA_BYTES_PRESERVED', previous, current)
     def nodes():
-        adb('shell', 'uiautomator', 'dump', '/data/local/tmp/schroedinger-smoke.xml')
-        return list(ET.fromstring(adb('shell', 'cat', '/data/local/tmp/schroedinger-smoke.xml')).iter('node'))
+        path = '/data/local/tmp/schroedinger-smoke.xml'
+        report = adb('shell', 'uiautomator', 'dump', path)
+        if not report.strip().endswith('dumped to: ' + path):
+            raise ValueError(f'No fresh UI hierarchy: {report.strip()}')
+        return list(ET.fromstring(adb('exec-out', 'cat', path)).iter('node'))
     def press(label):
         node = next(n for n in nodes() if n.get('package') == APP and n.get('text', '').casefold() == label.casefold())
+        assert node.get('enabled') == 'true', f'{label} is disabled'
         x, y, x1, y1 = map(int, re.findall(r'\d+', node.get('bounds', '')))
         adb('shell', 'input', 'tap', str((x + x1) // 2), str((y + y1) // 2))
-    def output():
-        return '\n'.join(n.get('text', '') for n in nodes() if n.get('package') == APP)
+    def wait_output(label, ready):
+        # An idle UI frame is not completion of MainActivity's background worker.
+        deadline, last = time.monotonic() + 100, ''
+        while time.monotonic() < deadline:
+            try:
+                current = nodes()
+            except ValueError as error:
+                last = str(error)
+                continue
+            last = '\n'.join(n.get('text', '') for n in current if n.get('package') == APP)
+            if 'Vorgang fehlgeschlagen:' in last:
+                raise AssertionError(f'{label} failed: {last[-600:]}')
+            if ready(last):
+                return
+        raise AssertionError(f'{label} did not complete; last UI output: {last[-600:]}')
     start()
     press('Personas erzeugen')
-    assert re.search(r'[A-Z][A-Z_\-0-9]+\n\S', output()), 'No generated persona and query in UI'
+    wait_output('Sample', lambda text: re.search(r'[A-Z][A-Z_\-0-9]+\n\S', text))
     press('Privacy Lab starten')
-    lab = output()
-    assert 'categorical naive Bayes' in lab and re.search(r'"external_requests"\s*:\s*0', lab)
+    wait_output('Privacy Lab', lambda text: 'categorical naive Bayes' in text and
+                re.search(r'"external_requests"\s*:\s*0', text))
     print('ANDROID_ACTIVITY_SAMPLE_LAB_OK', adb('shell', 'getprop', 'ro.build.version.release').strip(),
           adb('shell', 'getprop', 'ro.product.cpu.abi').strip())
     if a.uninstall:
