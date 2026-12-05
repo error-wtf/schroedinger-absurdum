@@ -27,9 +27,11 @@ absurd DIY phrase and sends it to your chosen search engine only after confirmat
 
 ## Inspiration
 
-[WHO ARE YOU? — video selected by the author](https://www.youtube.com/watch?v=gy-tX4wWs5I)
+These thumbnails come from YouTube. Click either image to open its video.
 
-[FrankOS inspiration](https://www.youtube.com/watch?v=1PLPBU5DYVk)
+[![Be who you want! – watch the video on YouTube](https://i.ytimg.com/vi/gy-tX4wWs5I/hqdefault.jpg)](https://www.youtube.com/watch?v=gy-tX4wWs5I)
+
+[![FrankOS inspiration – watch the video on YouTube](https://i.ytimg.com/vi/1PLPBU5DYVk/hqdefault.jpg)](https://www.youtube.com/watch?v=1PLPBU5DYVk)
 
 ## License
 

@@ -1,14 +1,21 @@
-# Private Release-Kandidaten und spätere Distribution
+# Öffentlicher Quellstand und separate Paketfreigabe
 
-Der RC baut aus einem sauberen Git-Checkout. `packaging/build.py` verwendet
-für Python, Windows-Portable, Linux-DEB, Termux-DEB, Windows-Setup,
-AppImage und das macOS-App/DMG dieselbe explizite Datei-Allowlist. Der
-APK-Build hat eine separate, auf denselben Korpus beschränkte Gradle-Liste.
-CI läuft nur im privaten Repository und erzeugt keine öffentlichen Releases.
-Runner scannen die tatsächlich erzeugten Formate vor dem Artefakt-Transfer;
-die lokale Prüfung prüft zusätzlich Git-HEAD-Historie und rekursiv entpackte
-Pakete mit mehreren Offline-Scannern. `--structural-only` allein ist kein
-freigebender lokaler Mehrscanner-Bericht.
+Das öffentliche GitHub-Repository stellt den Quellcode bereit. Das ist keine
+Freigabe für Installer, APKs oder signierte Persona-Snapshots. Die Paket-Jobs
+in [GitHub Actions](.github/workflows/release.yml) sind auf private
+Repositories beschränkt. Der Workflow veröffentlicht keine GitHub-Releases.
+
+Private Release-Kandidaten werden aus einem sauberen Git-Checkout gebaut.
+`packaging/build.py` verwendet für Python, Windows-Portable, Linux-DEB,
+Termux-DEB, Windows-Setup, AppImage und macOS-App/DMG dieselbe explizite
+Datei-Allowlist. Der APK-Build hat eine separate Gradle-Liste, die auf
+denselben Korpus beschränkt ist. Die Paket-Jobs prüfen die erzeugten Formate
+vor dem Artefakt-Upload. Die lokale Prüfung untersucht zusätzlich die von HEAD
+erreichbare Git-Historie und rekursiv entpackte Pakete mit mehreren Offline-
+Scannern. `--structural-only` allein ersetzt diese Prüfung nicht.
+
+Die Lizenz steht im Repository im Wurzelverzeichnis (`LICENSE`). Pakete
+behalten dieselben Lizenzbedingungen in `public-release/LICENSE`.
 
 1. Erzeuge eine frische Staging-Struktur mit `python packaging/build.py clean PRUEFORDNER`.
    Der Builder verwendet eine Datei-Allowlist und einen neuen initialen
