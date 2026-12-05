@@ -5,6 +5,6 @@
 <key>CFBundleIdentifier</key><string>wtf.error.schroedinger</string>
 <key>CFBundleName</key><string>Schroedinger</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>0.8.0</string>
-<key>CFBundleShortVersionString</key><string>0.8.0</string>
+<key>CFBundleVersion</key><string>801</string>
+<key>CFBundleShortVersionString</key><string>0.8.1</string>
 </dict></plist>

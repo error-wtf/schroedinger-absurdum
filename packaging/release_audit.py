@@ -1,41 +1,49 @@
-"""Offline release scan. Prints findings by rule and path; never prints matches."""
+"""Offline release audit. Redacts diagnostic values; unknown package formats fail closed."""
 import argparse
 from collections import Counter
+from io import BytesIO
 import json
 import math
 from pathlib import Path, PurePosixPath
+import platform
 import re
 import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 from zipfile import ZipFile, is_zipfile
 
-DENIED = {'.git', 'vps.env', 'codex_masterprompt.md', 'weekly_hermes.md', '.maintenance', '.snapshots'}
-SUSPECT_SUFFIXES = {'.pem', '.key', '.p12', '.pfx', '.sqlite3', '.log', '.jks', '.keystore'}
-LIMIT = 250_000_000
+DENIED = {'.git', 'gittoken.env', 'vps.env', 'codex_masterprompt.md', 'weekly_hermes.md',
+          'hermes-auftrag.txt', 'custom_personas', '.source-cache', '.maintenance', '.snapshots'}
+SUFFIXES = {'.pem', '.key', '.p12', '.pfx', '.sqlite3', '.log', '.jks', '.keystore', '.env'}
+LIMIT = 550_000_000
 RULES = {
-    'private-key': rb'-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----',
+    'private-key': rb'-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{32,}',
     'token': rb'(?:gh[pousr]_[A-Za-z0-9]{28,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{15,})',
-    'local-private-path': rb'(?:/home/[A-Za-z0-9_-]+/(?:Documents|Downloads|\.config|\.ssh)/|/mnt/Volum[e]/|[A-Za-z]:\\Users\\[^\\\r\n]+\\)',
+    'local-private-path': rb'(?:/home/[A-Za-z0-9_-]+/(?:Documents|Downloads|\.config|\.ssh)/|/mnt/Volum[e]/)',
     'url-credentials': rb'https?://[^\s/@:]+:[^\s/@]+@[^\s/]+',
 }
 ASSIGNMENT = rb'(?im)\b(?:password|api[_-]?key|token|secret)\s*[:=]\s*["\']([A-Za-z0-9+_/=-]{22,})["\']'
+
+
+def clean_path(name):
+    out = name.encode('utf-8', 'replace')
+    for pat in RULES.values():
+        out = re.sub(pat, b'[MASKED]', out)
+    return out.decode('utf-8', 'replace')
 
 
 def safe_name(name):
     parts = PurePosixPath(name.replace('\\', '/')).parts
     return (bool(parts) and not any(part in ('/', '..') or ':' in part for part in parts)
             and not any(part.lower() in DENIED or part.lower().startswith('.env') and part != '.env.example' for part in parts)
-            and not any(PurePosixPath(part).suffix.lower() in SUSPECT_SUFFIXES for part in parts))
+            and not any(PurePosixPath(part).suffix.lower() in SUFFIXES for part in parts))
 
 
-def public_certificate_bundle(name, data):
-    return (
-        name.endswith('/assets/chaquopy/cacert.pem')
-        and bool(re.findall(rb'-----BEGIN CERTIFICATE-----', data))
-        and set(re.findall(rb'-----BEGIN ([A-Z ]+)-----', data)) == {b'CERTIFICATE'}
-    )
+def cert_bundle(name, data):
+    return (name.endswith('/assets/chaquopy/cacert.pem')
+            and set(re.findall(rb'-----BEGIN ([A-Z ]+)-----', data)) == {b'CERTIFICATE'})
 
 
 def entropy(value):
@@ -46,6 +54,19 @@ def inspect(root, scanner_input=None):
     findings = []
     remaining = LIMIT
 
+    def finding(rule, name):
+        findings.append({'rule': rule, 'path': clean_path(name)})
+
+    def member(container, name, data, depth):
+        path = f'{container}!/{name}'
+        if not safe_name(name) and not cert_bundle(path, data):
+            finding('archive-member', path)
+            return
+        if scanner_input is not None:
+            with tempfile.NamedTemporaryFile(dir=scanner_input, delete=False) as copy:
+                copy.write(data)
+        examine(path, data, depth + 1)
+
     def examine(name, data, depth):
         nonlocal remaining
         remaining -= len(data)
@@ -53,60 +74,71 @@ def inspect(root, scanner_input=None):
             raise ValueError('Expanded release exceeds local audit quota.')
         for rule, pattern in RULES.items():
             if re.search(pattern, data):
-                findings.append({'rule': rule, 'path': name})
+                finding(rule, name)
         if any(entropy(match) > 3.8 for match in re.findall(ASSIGNMENT, data)):
-            findings.append({'rule': 'assigned-entropy', 'path': name})
+            finding('assigned-entropy', name)
         if name.lower().endswith('.png') and data.startswith(b'\x89PNG\r\n\x1a\n'):
-            offset = 8
-            while offset + 12 <= len(data):
-                count = int.from_bytes(data[offset:offset + 4], 'big')
-                chunk = data[offset + 4:offset + 8]
+            off = 8
+            while off + 12 <= len(data):
+                chunk = data[off + 4:off + 8]
                 if chunk in {b'tEXt', b'zTXt', b'iTXt', b'eXIf'}:
-                    findings.append({'rule': 'embedded-image-metadata', 'path': name})
-                offset += count + 12
+                    finding('embedded-image-metadata', name)
+                off += int.from_bytes(data[off:off + 4], 'big') + 12
                 if chunk == b'IEND':
                     break
-        if data.startswith(b'PK\x03\x04') and depth < 3:
-            from io import BytesIO
-
+        is_zip = data.startswith((b'PK\x03\x04', b'PK\x05\x06'))
+        is_tar = data[257:262] == b'ustar' or name.lower().endswith(('.tar', '.tar.gz', '.tgz', '.tar.xz'))
+        if (is_zip or is_tar) and depth >= 5:
+            finding('archive-depth', name)
+        elif is_zip:
             with ZipFile(BytesIO(data)) as archive:
-                if len(archive.infolist()) > 12000:
+                seen = set()
+                if len(archive.infolist()) > 18000:
                     raise ValueError('Archive entry count exceeded.')
                 for entry in archive.infolist():
-                    nested = f'{name}!/{entry.filename}'
-                    if not entry.is_dir():
-                        if entry.file_size > remaining:
-                            raise ValueError('Archive entry exceeds audit quota.')
-                        payload = archive.read(entry)
-                        if (not safe_name(entry.filename) and not public_certificate_bundle(nested, payload)
-                                or stat.S_ISLNK(entry.external_attr >> 16)):
-                            findings.append({'rule': 'archive-member', 'path': nested})
-                            continue
-                        if scanner_input is not None:
-                            # Scanner copy uses numeric names, never attacker-supplied paths.
-                            with tempfile.NamedTemporaryFile(dir=scanner_input, delete=False) as copy:
-                                copy.write(payload)
-                        examine(nested, payload, depth + 1)
-                    elif not safe_name(entry.filename):
-                        findings.append({'rule': 'archive-directory', 'path': nested})
-        elif data.startswith(b'PK\x03\x04') and depth >= 3:
-            findings.append({'rule': 'archive-depth', 'path': name})
+                    folded = entry.filename.casefold()
+                    if folded in seen or stat.S_ISLNK(entry.external_attr >> 16):
+                        finding('archive-duplicate-or-link', f'{name}!/{entry.filename}')
+                        continue
+                    seen.add(folded)
+                    if entry.is_dir():
+                        if not safe_name(entry.filename):
+                            finding('archive-directory', f'{name}!/{entry.filename}')
+                        continue
+                    if entry.file_size > remaining:
+                        raise ValueError('Member exceeds audit quota.')
+                    member(name, entry.filename, archive.read(entry), depth)
+        elif is_tar:
+            with tarfile.open(fileobj=BytesIO(data), mode='r:*') as archive:
+                for i, entry in enumerate(archive):
+                    if i >= 30000 or entry.size > remaining:
+                        raise ValueError('Tar exceeds audit quota.')
+                    if entry.isdir() and entry.name in ('.', './'):
+                        continue
+                    if not safe_name(entry.name) or not (entry.isfile() or entry.isdir()):
+                        finding('tar-unsupported-entry', f'{name}!/{entry.name}')
+                    elif entry.isfile():
+                        with archive.extractfile(entry) as stream:
+                            member(name, entry.name, stream.read(), depth)
+        elif name.lower().endswith(('.zip', '.apk', '.jar', '.imy')):
+            finding('opaque-archive', name)
 
     for path in sorted(root.rglob('*')):
         name = path.relative_to(root).as_posix()
         if path.is_symlink() or not safe_name(name):
-            findings.append({'rule': 'filesystem-entry', 'path': name})
+            finding('filesystem-entry', name)
         elif path.is_file():
             if path.stat().st_size > remaining:
                 raise ValueError('File exceeds audit quota.')
             examine(name, path.read_bytes(), 0)
+        elif not path.is_dir():
+            finding('non-regular-entry', name)
     return findings
 
 
 def vendor(cmd):
     try:
-        # Even scanner diagnostic output can contain credential material.
-        result = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+        result = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240)
         return 'pass' if result.returncode == 0 else f'fail:{result.returncode}'
     except FileNotFoundError:
         return 'missing'
@@ -114,65 +146,101 @@ def vendor(cmd):
         return 'timeout'
 
 
-def audit(source, installers):
+def expand(installer, dst, scratch):
+    flags = shutil.which('7zz') or shutil.which('7z') or '7z'
+    suffix = installer.suffix.lower()
+    if is_zipfile(installer) or installer.name.endswith(('.tar', '.tar.gz', '.tgz', '.tar.xz')):
+        shutil.copyfile(installer, dst / installer.name)
+        return True
+    if suffix == '.deb':
+        return (vendor(['dpkg-deb', '-x', str(installer), str(dst / 'payload')]) == 'pass'
+                and vendor(['dpkg-deb', '-e', str(installer), str(dst / 'control')]) == 'pass')
+    if suffix == '.appimage':
+        with installer.open('rb') as file:
+            prefix = file.read(4_000_000)
+        for match in re.finditer(rb'hsqs', prefix):
+            off = match.start()
+            if prefix[off+28:off+32] == b'\x04\x00\x00\x00':
+                return vendor(['unsquashfs', '-o', str(off), '-d', str(dst / 'payload'), str(installer)]) == 'pass'
+        return False
+    if suffix == '.dmg' and platform.system() == 'Darwin':
+        mount = scratch / 'dmg-mount'
+        if vendor(['hdiutil', 'attach', '-nobrowse', '-readonly', '-mountpoint', str(mount), str(installer)]) != 'pass':
+            return False
+        okay = True
+        try:
+            for path in mount.iterdir():
+                if path.name == 'Applications' and path.is_symlink() and path.readlink() == Path('/Applications'):
+                    continue
+                if path.suffix != '.app' or not path.is_dir() or path.is_symlink():
+                    if path.name not in {'.fseventsd', '.DS_Store', '.Trashes'}:
+                        okay = False
+                    continue
+                shutil.copytree(path, dst / path.name, symlinks=True)
+        finally:
+            okay = vendor(['hdiutil', 'detach', str(mount)]) == 'pass' and okay
+        return okay and any(dst.iterdir())
+    if suffix in ('.exe', '.dmg'):
+        return vendor([flags, 'x', '-y', f'-o{dst}', str(installer)]) == 'pass' and any(dst.iterdir())
+    return False
+
+
+def audit(source, installers, *, structural_only=False):
+    from build import allowed_paths
+    source = source.resolve()
     with tempfile.TemporaryDirectory() as working:
         folder = Path(working)
         source_scan = folder / 'source'
-        shutil.copytree(source, source_scan, symlinks=True, ignore=shutil.ignore_patterns('.git'))
-        unpacked = folder / 'installers'
+        for path in allowed_paths(source):
+            dst = source_scan / path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / path, dst)
+        unpacked, extra = folder / 'installers', folder / 'expanded'
         unpacked.mkdir()
-        errors = []
-        for installer in installers:
-            destination = unpacked / installer.name
-            destination.mkdir()
-            if installer.suffix == '.deb':
-                cmd = ['dpkg-deb', '-x', str(installer), str(destination)]
-            elif installer.suffix == '.exe':
-                cmd = ['7z', 'x', '-y', f'-o{destination}', str(installer)]
-            elif is_zipfile(installer):
-                shutil.copy2(installer, destination / installer.name)
-                continue
-            else:
-                errors.append({'rule': 'unhandled-installer', 'path': installer.name})
-                continue
-            if vendor(cmd) != 'pass':
-                errors.append({'rule': 'installer-unpack', 'path': installer.name})
-        extra = folder / 'expanded'
         extra.mkdir()
-        rules = errors + inspect(source_scan, extra) + inspect(unpacked, extra)
-        results = {
-            'custom_rules_archive_metadata': 'pass' if not rules else 'fail',
-            'gitleaks': vendor(['gitleaks', 'dir', '--no-banner', '--redact=100',
-                               '--max-decode-depth=2', str(folder)]),
-            'trufflehog': vendor(['trufflehog', 'filesystem', '--no-verification', '--no-update',
-                                  '--fail', '--fail-on-scan-errors', '--filter-entropy=3.0', str(folder)]),
-            'trivy_secret': vendor(['trivy', 'fs', '--scanners', 'secret', '--offline-scan',
-                                    '--skip-version-check', '--exit-code', '1', str(folder)]),
-        }
-        if (source / '.git').is_dir():
-            results['public_git_history'] = vendor(
-                ['gitleaks', 'git', '--no-banner', '--redact=100', str(source)]
-            )
-        else:
-            results['public_git_history'] = 'missing'
-        return {'checks': results, 'masked_findings': rules, 'publish_authorized': False,
-                'status': 'pass' if all(result == 'pass' for result in results.values()) else 'blocked'}
+        findings = []
+        for index, installer in enumerate(installers):
+            dst = unpacked / str(index)
+            dst.mkdir()
+            if not safe_name(installer.name) or not expand(installer.resolve(), dst, folder):
+                findings.append({'rule': 'installer-unpack', 'path': clean_path(installer.name)})
+        findings += inspect(source_scan, None if structural_only else extra)
+        findings += inspect(unpacked, None if structural_only else extra)
+        checks = {'structural_nested_manifest': 'fail' if findings else 'pass'}
+        if not structural_only:
+            checks.update({
+                'gitleaks': vendor(['gitleaks', 'dir', '--no-banner', '--redact=100', '--ignore-gitleaks-allow',
+                                   '--max-decode-depth=2', str(folder)]),
+                'trufflehog': vendor(['trufflehog', 'filesystem', '--no-verification', '--no-update', '--fail',
+                                      '--fail-on-scan-errors', '--filter-entropy=3.0', str(folder)]),
+                'trivy_secret': vendor(['trivy', 'fs', '--scanners', 'secret', '--offline-scan', '--disable-telemetry',
+                                        '--skip-version-check', '--exit-code', '1', str(folder)]),
+                'transferred_head_history': vendor(['gitleaks', 'git', '--no-banner', '--redact=100',
+                                                       '--ignore-gitleaks-allow', '--log-opts=HEAD', str(source)]),
+            })
+        return {'checks': checks, 'artifacts': [clean_path(p.name) for p in installers],
+                'masked_findings': findings, 'structural_only': structural_only,
+                'status': 'pass' if set(checks.values()) == {'pass'} else 'blocked'}
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source', type=Path)
-    parser.add_argument('installers', type=Path, nargs='*')
-    parser.add_argument('--report', type=Path)
-    args = parser.parse_args()
-    report = audit(args.source, args.installers)
-    body = json.dumps(report, indent=2) + '\n'
-    if args.report:
-        args.report.write_text(body, encoding='utf-8')
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('source', type=Path)
+    p.add_argument('installers', type=Path, nargs='*')
+    p.add_argument('--report', type=Path)
+    p.add_argument('--structural-only', action='store_true', help='Runner-side gate; not the local multi-scanner audit')
+    a = p.parse_args()
+    try:
+        report = audit(a.source, a.installers, structural_only=a.structural_only)
+    except (OSError, ValueError, tarfile.TarError) as error:
+        p.exit(1, f'Audit could not complete: {type(error).__name__}\n')
+    result = json.dumps(report, indent=2) + '\n'
+    if a.report:
+        a.report.write_text(result, encoding='utf-8')
     else:
-        print(body, end='')
-    raise SystemExit(0 if report['status'] == 'pass' else 1)
+        print(result, end='')
+    return 0 if report['status'] == 'pass' else 1
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

@@ -1,0 +1,43 @@
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ReleasePackaging(unittest.TestCase):
+    def build(self, format_, dst):
+        subprocess.run([sys.executable, str(ROOT / 'packaging/build.py'), format_, str(dst)], check=True)
+        return next(dst.iterdir())
+
+    def test_zip_repeatable_and_portable_contains_shared_runtime(self):
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            a = self.build('zip', work / 'a')
+            b = self.build('zip', work / 'b')
+            self.assertEqual(hashlib.sha256(a.read_bytes()).digest(), hashlib.sha256(b.read_bytes()).digest())
+            self.assertIn('RC1', a.name)
+            port = self.build('portable', work / 'c')
+            with ZipFile(port) as z:
+                self.assertEqual(48, sum(p.endswith('/queries.md') for p in z.namelist()))
+                self.assertTrue(any(p.endswith('/source_feed.py') for p in z.namelist()))
+                self.assertTrue(any(p.endswith('/launchers/installed.cmd') for p in z.namelist()))
+                self.assertFalse(any('custom_personas' in p for p in z.namelist()))
+
+    @unittest.skipUnless(shutil.which('dpkg-deb') and sys.platform.startswith('linux'), 'Debian package tooling')
+    def test_termux_contains_launcher_and_core(self):
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            deb = self.build('termux', work / 'packages')
+            dst = work / 'unpacked'
+            subprocess.run(['dpkg-deb', '-x', deb, dst], check=True)
+            _, launcher, core = (subprocess.check_output(['dpkg-deb', '-f', deb, 'Package'], text=True),
+                                 dst / 'data/data/com.termux/files/usr/bin/schroedinger',
+                                 dst / 'data/data/com.termux/files/usr/lib/schroedinger/engine.py')
+            self.assertTrue(launcher.is_file())
+            self.assertTrue(core.is_file())

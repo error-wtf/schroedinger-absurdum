@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Local persona query planner with a confirmed browser handoff."""
 import argparse, json, os, random, re, shutil, sqlite3, subprocess, sys, time, unicodedata, webbrowser
+from contextlib import closing, contextmanager
+import hashlib
 from pathlib import Path
 from urllib.parse import urlencode
 ROOT=Path(__file__).resolve().parent
 DATA_ROOT = Path(os.environ.get('SCHROEDINGER_DATA_DIR', ROOT))
-INDEX_VERSION = 3
+INDEX_VERSION = 4
 BROWSER_SECTION = "absurdes_basteln"
 R=random.SystemRandom()
 CAPS={'queries.md':10**9,'stories.md':200*10**6}
@@ -27,18 +29,26 @@ def rows(path):
             if len(parts)==3 and parts[0] not in ('section','---') and not parts[0].startswith('-'):
                 yield parts
 
-def index(db, words, corpus=None, custom=None):
+def indexed_folders(corpus, custom=None, federation=()):
+    folders = {}
+    # First match wins across ordered sources; own data and the official corpus take priority.
+    for layer in (custom, corpus, *federation):
+        if layer is None or not layer.is_dir() or layer.is_symlink():
+            continue
+        for folder in sorted(layer.iterdir()):
+            query = folder / 'queries.md'
+            if folder.is_dir() and not folder.is_symlink() and query.is_file() and not query.is_symlink():
+                folders.setdefault(folder.name.casefold(), folder)
+    return list(folders.values())
+
+
+def index(db, words, corpus=None, custom=None, federation=(), *, stamp=None):
     # Stream Markdown, never load large files into RAM. Commit atomically.
     with db:
         db.execute('BEGIN IMMEDIATE')
         db.execute('CREATE TABLE IF NOT EXISTS fragments(id INTEGER PRIMARY KEY, persona TEXT, section TEXT, kind TEXT, value TEXT, UNIQUE(persona,section,kind,value))')
         db.execute('DELETE FROM fragments')
-        folders = {p.name: p for p in (corpus or ROOT / 'personas').iterdir() if p.is_dir()}
-        if custom and custom.is_dir():
-            for folder in custom.iterdir():
-                if folder.is_dir() and not folder.is_symlink() and folder.name not in folders:
-                    folders[folder.name] = folder
-        for p in sorted(folders.values()):
+        for p in sorted(indexed_folders(corpus or ROOT / 'personas', custom, federation)):
             if not p.is_dir(): continue
             for name,cap in CAPS.items():
                 f=p/name
@@ -54,6 +64,8 @@ def index(db, words, corpus=None, custom=None):
             db.executemany('INSERT OR IGNORE INTO fragments(persona,section,kind,value) VALUES(?,?,?,?)',batch)
         db.execute('CREATE INDEX IF NOT EXISTS fragment_group ON fragments(persona,kind,id)')
         db.execute('CREATE INDEX IF NOT EXISTS fragment_section ON fragments(persona,section,kind,id)')
+        db.execute('CREATE TABLE IF NOT EXISTS index_stamp (id INTEGER PRIMARY KEY, digest TEXT)')
+        db.execute('INSERT OR REPLACE INTO index_stamp VALUES (1, ?)', (stamp,))
         db.execute(f'PRAGMA user_version = {INDEX_VERSION}')
 
 def pick(db, persona, kind, section=None):
@@ -119,18 +131,40 @@ def open_search(url):
         pass
     raise SystemExit('Browser konnte nicht geöffnet werden. Suchlink: ' + url)
 
-def sample_local(resource_root, data_root, count=10, *, snapshot=None):
-    """Entrypoint for native adapters that already have local seed resources."""
-    from contextlib import closing
+@contextmanager
+def open_catalog(resource_root, data_root, *, snapshot=None, rebuild=False):
+    from persona_sources import cached_folders
 
     data_root.mkdir(parents=True, exist_ok=True)
     words = deny_words(resource_root)
+    corpus = (snapshot or resource_root) / 'personas'
+    custom = data_root / 'custom_personas'
+    sources = cached_folders(data_root)
+    fingerprint = []
+    for p in indexed_folders(corpus, custom, sources):
+        f = (p / 'queries.md').stat()
+        fingerprint.append((str(p), f.st_size, f.st_mtime_ns, f.st_ino))
+    stamp = hashlib.sha256(repr((words, fingerprint)).encode('utf-8')).hexdigest()
+    # Derived user index is never written inside a signed snapshot.
+    with closing(sqlite3.connect(data_root / 'index.sqlite3', timeout=30)) as db:
+        db.execute('PRAGMA secure_delete=ON')
+        if rebuild or db.execute('PRAGMA user_version').fetchone()[0] != INDEX_VERSION or (
+            db.execute('SELECT digest FROM index_stamp WHERE id=1').fetchone() != (stamp,)
+        ):
+            index(db, words, corpus, custom, sources, stamp=stamp)
+        yield db
+
+
+def catalog_ids(resource_root, data_root, *, snapshot=None):
+    with open_catalog(resource_root, data_root, snapshot=snapshot) as db:
+        return [r[0] for r in db.execute("SELECT DISTINCT persona FROM fragments WHERE kind='topic' ORDER BY persona")]
+
+
+def sample_local(resource_root, data_root, count=10, *, snapshot=None):
+    """Entrypoint for native adapters that already have local seed resources."""
+    words = deny_words(resource_root)
     results = []
-    corpus_root = snapshot or resource_root
-    index_root = snapshot or data_root
-    with closing(sqlite3.connect(index_root / 'index.sqlite3', timeout=30)) as db:
-        if db.execute('PRAGMA user_version').fetchone()[0] != INDEX_VERSION:
-            index(db, words, corpus_root / 'personas', data_root / 'custom_personas')
+    with open_catalog(resource_root, data_root, snapshot=snapshot) as db:
         previous = None
         for _ in range(max(0, count)):
             candidate = generate(db, words, previous)
@@ -180,8 +214,12 @@ def main():
 
         benchmark_main(sys.argv[2:])
         return
+    if sys.argv[1:2] == ['lab']:
+        from privacy_lab import main as lab_main
+        lab_main(sys.argv[2:])
+        return
     parser = argparse.ArgumentParser(description='Suchideen lokal erzeugen. Forschungsmodus: benchmark.')
-    parser.add_argument('mode', choices=['reindex', 'sample', 'loop', 'open'])
+    parser.add_argument('mode', choices=['reindex', 'catalog', 'sample', 'loop', 'open'])
     parser.add_argument('--count', type=int, default=10)
     parser.add_argument('--engine', choices=['google', 'duckduckgo'], default='duckduckgo')
     parser.add_argument('--allow-external', action='store_true')
@@ -195,17 +233,10 @@ def main():
 
     DATA_ROOT.mkdir(parents=True, exist_ok=True)
     snapshot = active_snapshot(args.snapshot_store)
-    db_path = snapshot / 'index.sqlite3' if snapshot else DATA_ROOT / 'index.sqlite3'
-    corpus = snapshot / 'personas' if snapshot else ROOT / 'personas'
-    # Keep one persistent handoff limiter across corpus upgrades.
-    db = sqlite3.connect(db_path, timeout=30)
-    try:
-        # Overwrite deleted index rows and flush old WAL pages after migration.
-        db.execute('PRAGMA secure_delete=ON')
-        version = db.execute('PRAGMA user_version').fetchone()[0]
-        if args.mode == 'reindex' or version != INDEX_VERSION:
-            index(db, words, corpus, DATA_ROOT / 'custom_personas')
-            db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+    if args.mode == 'catalog':
+        print(json.dumps(catalog_ids(ROOT, DATA_ROOT, snapshot=snapshot)))
+        return
+    with open_catalog(ROOT, DATA_ROOT, snapshot=snapshot, rebuild=args.mode == 'reindex') as db:
         if args.mode == 'reindex':
             return
 
@@ -217,8 +248,6 @@ def main():
                     'google': 'https://www.google.com/search?',
                     'duckduckgo': 'https://duckduckgo.com/?',
                 }[args.engine]
-                from contextlib import closing
-
                 with closing(sqlite3.connect(DATA_ROOT / 'handoff.sqlite3', timeout=30)) as limiter:
                     reserve_external_search(limiter)
                 open_search(base + urlencode({'q': phrase}))
@@ -243,10 +272,6 @@ def main():
                 time.sleep(R.uniform(60, 120))
                 emit()
                 emit()
-    except KeyboardInterrupt:
-        return
-    finally:
-        db.close()
 
 if __name__ == '__main__':
     main()

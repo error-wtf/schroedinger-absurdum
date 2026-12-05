@@ -12,8 +12,11 @@ class TestModelMaintenance(unittest.TestCase):
     def test_checkpoint_resumes(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
-            adapter = Mock(return_value={'topic': 'Neues Faltbuch aus einem alten Kalender bauen',
-                                        'story': 'Eine Figur faltet aus dem Kalender ein winziges Buch.'})
+            # Resume must save distinct proposals; identical content is now rejected
+            # across personas, so a constant mock is no longer a valid checkpoint fixture.
+            adapter = Mock(side_effect=lambda persona, *args: {
+                'topic': f'Neues Faltbuch für {persona} aus einem alten Kalender bauen',
+                'story': f'Die Figur {persona} faltet aus dem Kalender ein winziges Buch.'})
             for _ in range(2):
                 result = worker.run(root, engine.ROOT / 'personas', 1, 10, 1, adapter, lambda _: 'fake-local')
             self.assertEqual(result['pending_review'], 2)

@@ -44,6 +44,19 @@ def run(seed=42, users=1000, events=60):
         results[str(ratio)]=evaluate(model,observed,seed+3)
     return dict(version=1,seed=seed,train_users=users,test_users=users,events=events,external_requests=0,model='categorical naive Bayes',results=results,limitations='Synthetic categorical data; independent train/test populations; model posterior not verified calibrated; bootstrap conditional on trained model; prediction MI is not full-stream MI; no real broker evidence.')
 
-if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--seed',type=int,default=42);p.add_argument('--users',type=int,default=1000);p.add_argument('--output',type=Path);a=p.parse_args();s=json.dumps(run(a.seed,a.users),indent=2);print(s)
-    if a.output:a.output.write_text(s+'\n',encoding='utf-8')
+def main(argv=None):
+    p = argparse.ArgumentParser(description='Lokales Privacy Lab (synthetische Daten)')
+    p.add_argument('--seed', type=int, default=42)
+    p.add_argument('--users', type=int, default=1000)
+    p.add_argument('--output', type=Path)
+    a = p.parse_args(argv)
+    if not 20 <= a.users <= 20000:
+        p.error('20–20000 users required.')
+    s = json.dumps(run(a.seed, a.users), indent=2)
+    print(s)
+    if a.output:
+        a.output.write_text(s + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()

@@ -2,5 +2,6 @@
 Type=Application
 Name=SCHRÖDINGER ABSURDUM
 Exec=schroedinger
+Icon=schroedinger
 Terminal=false
 Categories=Utility;Education;

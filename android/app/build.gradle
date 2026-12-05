@@ -18,8 +18,8 @@ android {
         applicationId 'wtf.error.schroedinger'
         minSdk 24
         targetSdk 36
-        versionCode 800
-        versionName '0.8.0'
+        versionCode 801
+        versionName '0.8.1-rc.1'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
     sourceSets.main.assets.srcDir(generatedAssets)
@@ -32,12 +32,12 @@ chaquopy {
 
 tasks.register('syncSharedPython', Sync) {
     from(core) {
-        include 'engine.py', 'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json'
+        include 'engine.py', 'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json', 'persona_sources.py', 'snapshot_verify.py'
     }
     into(generatedPython)
 }
 tasks.register('syncSharedAssets', Sync) {
-    from(core) { include 'personas/**', 'denylist.txt', 'persona_axes.json', 'public-release/LICENSE' }
+    from(core) { include 'personas/*/bio.md', 'personas/*/stories.md', 'personas/*/queries.md', 'denylist.txt', 'persona_axes.json', 'public-release/LICENSE' }
     into(generatedAssets.map { it.dir('seed') })
 }
 tasks.named('preBuild').configure { dependsOn('syncSharedPython', 'syncSharedAssets') }

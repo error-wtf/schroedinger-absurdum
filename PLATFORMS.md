@@ -20,13 +20,20 @@ Entpacke das ZIP ins private Termux-Home. Halte die SQLite-Datei außerhalb
 des gemeinsam genutzten Android-Speichers.
 
 Das DEB enthält Python-Code und Desktop-Starter. Das Windows-Setup installiert
-dieselben Dateien benutzerbezogen und verwendet vorhandenes Python. Für macOS
-erzeugt die Pipeline ein DMG auf einem macOS-Runner. Das AppImage-Rezept setzt
-`appimagetool` sowie auf dem Ziel vorhandenes Python/Tk voraus. Die native APK
-enthält Python und SQLite für ARM64 und x86-64. Sie arbeitet im Vordergrund,
-ohne Netzberechtigung, und zeigt lokale Persona-Ideen, den Standardbibliothek-
-Benchmark und eine Auskunftsvorlage. Den vollen CLI- und Quellenumfang bietet
-Android über Termux.
+benutzerbezogen; zusätzlich gibt es ein portables ZIP mit Windows-Startscript.
+Beide verwenden vorhandenes Python. Das native macOS-App/DMG ist ad hoc
+signiert, nicht notarisiert; auch hier wird vorhandenes Python/Tk benötigt.
+Das AppImage-Rezept liefert einen x86_64-Launcher und Python-Code, keine
+zusätzliche Python-Installation. `packaging/build.py termux DIST` baut
+für die Standard-Termux-App ein `all`-DEB mit eigener Prefix-Struktur;
+`pkg install ./DATEI.deb` installiert es in Termux, nicht auf Debian.
+Die native APK enthält Python und SQLite für ARM64 und x86-64, arbeitet
+im Vordergrund ohne Netzberechtigung und bietet Persona-Ideen, Privacy Lab,
+Auskunftsvorlage und Persona Studio. Eigene Figuren lassen sich über die
+Android-Dateiauswahl als ZIP exportieren und später importieren. App-interne
+Daten bleiben bei einem Upgrade mit demselben Signierer erhalten; vor der
+Deinstallation müssen sie exportiert werden. Android löscht die internen
+Daten beim normalen Entfernen der App.
 
 `loop` ist für eine fortlaufende lokale Terminal-Sitzung geeignet.
 Unter Android kann das Betriebssystem Prozesse im Hintergrund beenden.

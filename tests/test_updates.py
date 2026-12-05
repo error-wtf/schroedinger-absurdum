@@ -28,9 +28,14 @@ class TestSignedUpdates(unittest.TestCase):
                     for filename in snapshot_verify.CAP:
                         path = folder / filename
                         package.write(path, path.relative_to(updates.ROOT).as_posix())
-            updates.sign(archive, manifest, signature, private_path, 'test')
+            updates.sign(archive, manifest, signature, private_path, '0.8.1')
             first = updates.activate(archive, manifest, signature, public_path, store)
             self.assertEqual(updates.active_snapshot(store).name, first['active'])
+            again = updates.activate(archive, manifest, signature, public_path, store)
+            self.assertEqual(first['active'], again['active'])
+            self.assertFalse(again['changed'])
+            manifest, signature = root / 'second.json', root / 'second.sig'
+            updates.sign(archive, manifest, signature, private_path, '0.8.2')
             second = updates.activate(archive, manifest, signature, public_path, store)
             self.assertNotEqual(first['active'], second['active'])
             original = signature.read_bytes()

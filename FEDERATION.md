@@ -13,12 +13,18 @@ pflegen. Aus der CLI bearbeitet `persona_sources.py edit` eine Figur,
 lädt eigene Figuren in den lokalen Index. Offizielle Updates verwalten eine
 separate Versionsbibliothek. Verwende eindeutige eigene Persona-IDs.
 
-Der Quellen-Dialog speichert HTTPS-Adressen und zeigt die Liste. Über
-`persona_sources.py source NAME URL --priority 70` oder `--disabled`
-lässt sich die lokale Reihenfolge und der Aktivstatus hinterlegen. Die
-Registry startet keine Verbindung. Für selektive Abfragen wird die URL
-in einem MCP-Client ausdrücklich eingerichtet. Eine Änderung der Quelle
-ändert weder den aktiven lokalen Snapshot noch die Browser-Positivliste.
+Der Quellen-Dialog kann getrennt offline speichern sowie nach Bestätigung
+vom angegebenen, stateless JSON-MCP-Endpunkt lesen. Er lädt nur begrenzte,
+geprüfte Persona-Dokumente, prüft Manifest und Pagination und schaltet den
+Offline-Cache erst nach vollständiger Validierung frei. Ein fehlgeschlagenes
+Update derselben Quelle lässt ihren letzten Cache aktiv. Eigene Personas
+haben Vorrang, danach der offizielle Korpus und dann aktive Quellen nach
+absteigender Priorität und Name. Das ändert die Browser-Positivliste nicht.
+Eine Quellenauswahl sendet keine Suchverläufe oder eigenen Personas an Server.
+MCP-Quellen sind kein Ersatz für einen signierten Herausgeber-Snapshot.
+Die CLI unterstützt dieselbe Funktion über `persona_sources.py refresh NAME`.
+Import/Export nutzt Daten-ZIPs mit drei Markdown-Dateien je Persona; Import
+verweigert Kollisionen mit eigenen oder gebündelten IDs.
 
 Lade ZIP, Signatur und Manifest getrennt über deinen GitHub-Release oder
 eine selbst gewählte statische HTTPS-Quelle. `fetch_snapshot.py` setzt
@@ -32,9 +38,16 @@ python snapshot_updates.py rollback
 ```
 
 Die Aktivierung prüft Ed25519-Signatur, Dateihashes, Größen, Schema und alle
-enthaltenen Persona-Dateien. Sie baut zuerst einen neuen SQLite-Index und
-schaltet den lokalen Versionszeiger transaktional um. Der
-MCP kann Unterschiede zweier konfigurierter Manifeste auflisten. Die
-Anwendung übernimmt vollständige signierte Daten-ZIPs. Automatische
-Delta-Anwendung, automatische Schlüsselrotation und TUF sind weitere
-Härtungsschritte.
+enthaltenen Persona-Dateien. Der zuerst benutzte separat vertraute Schlüssel
+wird im Update-Speicher gepinnt. Versionen sind dreiteilig; ein neues Ziel
+muss neuer als der aktive Stand sein. Ein identisches Paket ist idempotent.
+Delta-ZIPs tragen nur geänderte Dateien. `sign --base-manifest DATEI
+--base-signature DATEI` bindet ein Delta an Version und Manifest-HASH seiner
+Basis; `--remove MEMBER` kann entfernte Dateien deklarieren. Der Client
+prüft zusätzlich die gespeicherten Basisbytes und alle rekonstruierten
+Zielbytes. Der Umschaltzeiger wird erst nach gesicherter Bereitstellung
+transaktional geschrieben; Rollback greift auf den Vorgänger zurück. Eine
+v1-Bibliothek braucht vor Deltas zunächst ein v2-Vollpaket. Eigene Daten
+und ihr abgeleiteter Index liegen außerhalb der Versionsbibliothek.
+Schlüsselrotation und eine öffentliche Vertrauenskette sind getrennte
+Freigabeschritte. Keine automatische Publikation.

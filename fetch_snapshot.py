@@ -1,8 +1,11 @@
 """Explicit, resumable HTTPS download of a snapshot file for later verification."""
 import argparse
+from contextlib import closing
 import json
+import os
 from pathlib import Path
 import re
+import sqlite3
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -21,6 +24,19 @@ class HTTPSRedirect(HTTPRedirectHandler):
 
 def download(url, output, quota):
     url = validate(url)
+    if type(quota) is not int or quota <= 0:
+        raise ValueError('Positive download limit required.')
+    if output.is_symlink():
+        raise ValueError('Destination must not be a symbolic link.')
+    lock_path = output.with_name(output.name + '.download.sqlite3')
+    if lock_path.is_symlink():
+        raise ValueError('Unsafe download lock path.')
+    with closing(sqlite3.connect(lock_path, timeout=1)) as lock, lock:
+        lock.execute('BEGIN IMMEDIATE')
+        return locked_download(url, output, quota)
+
+
+def locked_download(url, output, quota):
     if output.exists():
         raise FileExistsError(output.name)
     partial = output.with_name(output.name + '.part')
@@ -50,13 +66,21 @@ def download(url, output, quota):
             mode = 'wb'
         else:
             raise ValueError('Unexpected response status.')
+        if response.headers.get('Content-Encoding', 'identity').lower() != 'identity':
+            raise ValueError('Unexpected response content encoding.')
         with partial.open(mode) as file:
-            state.write_text(json.dumps({'etag': etag, 'url': url}), encoding='utf-8')
+            atomic_state = state.with_suffix('.next')
+            if atomic_state.is_symlink():
+                raise ValueError('Unsafe state file.')
+            atomic_state.write_text(json.dumps({'etag': etag, 'url': url}), encoding='utf-8')
+            atomic_state.replace(state)
             while block := response.read(65536):
                 stored += len(block)
-                if stored > quota:
-                    raise ValueError('Download exceeded quota.')
+                if stored > quota or (size is not None and stored > size):
+                    raise ValueError('Download exceeded its announced size or quota.')
                 file.write(block)
+            file.flush()
+            os.fsync(file.fileno())
         if size is not None and stored != size:
             raise ValueError('Incomplete download.')
     partial.replace(output)

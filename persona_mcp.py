@@ -17,6 +17,7 @@ VERSION = '0.8.0'
 MANIFEST_URI = 'schroedinger://catalog/manifest'
 MAX_PAGE = 30
 MAX_TEXT = 6000
+MAX_REQUEST_BYTES = 65536
 
 
 def pagination(items, offset, limit):
@@ -114,8 +115,11 @@ def make_server(library, host='127.0.0.1', port=8000, allowed_hosts=None, allowe
 
     @server.tool()
     def get_manifest() -> dict:
-        return {'version': library.checksums()['version'], 'persona_count': len(library.folders),
-                'schema': 1, 'author': 'ERROR.WTF', 'signed_catalog': library.manifest is not None}
+        snapshot = library.checksums()
+        digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        return {'version': snapshot['version'], 'persona_count': len(library.folders),
+                'schema': snapshot['schema'], 'author': 'ERROR.WTF', 'catalog_sha256': digest,
+                'signed_catalog': library.manifest is not None}
 
     @server.tool()
     def list_personas(offset: int = 0, limit: int = 20) -> dict:
@@ -205,6 +209,59 @@ def make_server(library, host='127.0.0.1', port=8000, allowed_hosts=None, allowe
     return server
 
 
+def http_app(server):
+    app = server.streamable_http_app()
+
+    async def bounded(scope, receive, send):
+        if scope['type'] != 'http':
+            return await app(scope, receive, send)
+
+        async def reject(status):
+            await send({'type': 'http.response.start', 'status': status,
+                        'headers': [(b'content-type', b'application/json')]})
+            await send({'type': 'http.response.body', 'body': b'{\"error\":\"Invalid request headers or size\"}'})
+
+        for name in (b'host', b'origin', b'content-length'):
+            if sum(key == name for key, _ in scope['headers']) > 1:
+                return await reject(400)
+        if scope['method'] != 'POST':
+            return await app(scope, receive, send)
+        length = dict(scope['headers']).get(b'content-length')
+        if length is not None:
+            if not length.isdigit() or len(length) > 10:
+                return await reject(400)
+            if int(length) > MAX_REQUEST_BYTES:
+                return await reject(413)
+        body = bytearray()
+        import anyio
+        try:
+            with anyio.fail_after(10):
+                while True:
+                    message = await receive()
+                    if message['type'] == 'http.disconnect':
+                        return
+                    chunk = message.get('body', b'')
+                    if len(chunk) + len(body) > MAX_REQUEST_BYTES:
+                        return await reject(413)
+                    body.extend(chunk)
+                    if not message.get('more_body', False):
+                        break
+        except TimeoutError:
+            return await reject(408)
+        replayed = False
+
+        async def replay():
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {'type': 'http.request', 'body': bytes(body), 'more_body': False}
+
+        return await app(scope, replay, send)
+
+    return bounded
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--transport', choices=['stdio', 'streamable-http'], default='stdio')
@@ -249,7 +306,7 @@ def main():
     else:
         import uvicorn
 
-        uvicorn.run(server.streamable_http_app(), host=args.bind, port=args.port,
+        uvicorn.run(http_app(server), host=args.bind, port=args.port,
                     log_level='error', access_log=False, proxy_headers=False,
                     limit_concurrency=8, timeout_keep_alive=5)
 
