@@ -1,5 +1,7 @@
 """Offline release audit. Redacts diagnostic values; unknown package formats fail closed."""
 import argparse
+import base64
+import binascii
 from collections import Counter
 from io import BytesIO
 import json
@@ -14,8 +16,9 @@ import tarfile
 import tempfile
 from zipfile import ZipFile, is_zipfile
 
-DENIED = {'.git', 'gittoken.env', 'vps.env', 'codex_masterprompt.md', 'weekly_hermes.md',
-          'hermes-auftrag.txt', 'custom_personas', '.source-cache', '.maintenance', '.snapshots'}
+DENIED = {'.git', 'gittoken.env', 'vps.env', 'vps2.env', 'codex_masterprompt.md', 'weekly_hermes.md',
+          'hermes-auftrag.txt', 'custom_personas', '.source-cache', '.maintenance', '.snapshots',
+          '.shield', 'shield-evidence', 'agents.md', 'worker.sqlite3', 'consent.json'}
 SUFFIXES = {'.pem', '.key', '.p12', '.pfx', '.sqlite3', '.log', '.jks', '.keystore', '.env'}
 LIMIT = 550_000_000
 RULES = {
@@ -34,11 +37,21 @@ def clean_path(name):
     return out.decode('utf-8', 'replace')
 
 
+ALLOWED_HIDDEN = {'.gitignore', '.dockerignore', '.env.example', '.diricon', '.github'}
+PUBLIC_KEY_NAMES = {'persona_publisher.pem', 'publisher.pem'}
+RESERVED = re.compile(r'(?i)^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])$')
+
+
 def safe_name(name):
-    parts = PurePosixPath(name.replace('\\', '/')).parts
-    return (bool(parts) and not any(part in ('/', '..') or ':' in part for part in parts)
-            and not any(part.lower() in DENIED or part.lower().startswith('.env') and part != '.env.example' for part in parts)
-            and not any(PurePosixPath(part).suffix.lower() in SUFFIXES for part in parts))
+    parts = (name[:-1] if name.endswith('/') else name).split('/')
+    for part in parts:
+        folded = part.casefold()
+        if (not part or part in ('.', '..') or part.endswith((' ', '.')) or re.search(r'[\\:*?"<>|\x00-\x1f\x7f]', part)
+                or folded in DENIED or (folded.startswith('.') and folded not in ALLOWED_HIDDEN)
+                or RESERVED.fullmatch(part.split('.', 1)[0])
+                or (PurePosixPath(part).suffix.lower() in SUFFIXES and folded not in PUBLIC_KEY_NAMES)):
+            return False
+    return True
 
 
 def cert_bundle(name, data):
@@ -46,8 +59,34 @@ def cert_bundle(name, data):
             and set(re.findall(rb'-----BEGIN ([A-Z ]+)-----', data)) == {b'CERTIFICATE'})
 
 
+def public_verification_key(data):
+    lines = data.splitlines()
+    if len(lines) != 3 or lines[0] != b'-----BEGIN PUBLIC KEY-----' or lines[-1] != b'-----END PUBLIC KEY-----':
+        return False
+    try:
+        raw = base64.b64decode(lines[1], validate=True)
+    except binascii.Error:
+        return False
+    return len(raw) == 44 and raw.startswith(bytes.fromhex('302a300506032b6570032100'))
+
+
 def entropy(value):
     return -sum((count / len(value)) * math.log2(count / len(value)) for count in Counter(value).values())
+
+
+def signature_rules(data):
+    # Windows PE resources commonly contain ASCII in UTF-16. Scan both byte
+    # orders; never return the matching value or a printable string dump.
+    candidates = [data]
+    if b'\x00' in data:
+        for variant in (rb'(?:[\x20-\x7e]\x00){12,}', rb'(?:\x00[\x20-\x7e]){12,}'):
+            for m in re.finditer(variant, data):
+                candidates.append(m[0].replace(b'\x00', b''))
+    for rule, pattern in RULES.items():
+        if any(re.search(pattern, c) for c in candidates):
+            yield rule
+    if any(entropy(match) > 3.8 for c in candidates for match in re.findall(ASSIGNMENT, c)):
+        yield 'assigned-entropy'
 
 
 def inspect(root, scanner_input=None):
@@ -72,11 +111,10 @@ def inspect(root, scanner_input=None):
         remaining -= len(data)
         if remaining < 0:
             raise ValueError('Expanded release exceeds local audit quota.')
-        for rule, pattern in RULES.items():
-            if re.search(pattern, data):
-                finding(rule, name)
-        if any(entropy(match) > 3.8 for match in re.findall(ASSIGNMENT, data)):
-            finding('assigned-entropy', name)
+        if name.rsplit('/', 1)[-1].casefold() in PUBLIC_KEY_NAMES and not public_verification_key(data):
+            finding('unexpected-nonpublic-key-bytes', name)
+        for rule in signature_rules(data):
+            finding(rule, name)
         if name.lower().endswith('.png') and data.startswith(b'\x89PNG\r\n\x1a\n'):
             off = 8
             while off + 12 <= len(data):
@@ -96,8 +134,9 @@ def inspect(root, scanner_input=None):
                 if len(archive.infolist()) > 18000:
                     raise ValueError('Archive entry count exceeded.')
                 for entry in archive.infolist():
-                    folded = entry.filename.casefold()
-                    if folded in seen or stat.S_ISLNK(entry.external_attr >> 16):
+                    folded = entry.filename.rstrip('/').casefold()
+                    if (folded in seen or entry.filename != entry.orig_filename or entry.flag_bits & 1
+                            or stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG, stat.S_IFDIR)):
                         finding('archive-duplicate-or-link', f'{name}!/{entry.filename}')
                         continue
                     seen.add(folded)
@@ -149,9 +188,27 @@ def vendor(cmd):
 def expand(installer, dst, scratch):
     flags = shutil.which('7zz') or shutil.which('7z') or '7z'
     suffix = installer.suffix.lower()
-    if is_zipfile(installer) or installer.name.endswith(('.tar', '.tar.gz', '.tgz', '.tar.xz')):
+    with installer.open('rb') as stream:
+        header = stream.read(16)
+    if suffix in ('.zip', '.apk'):
+        if not header.startswith(b'PK\x03\x04') or not is_zipfile(installer):
+            return False
         shutil.copyfile(installer, dst / installer.name)
         return True
+    if installer.name == 'PERSONA_SCHEMA.json':
+        data = installer.read_bytes()
+        schema = json.loads(data)
+        if not isinstance(schema, dict) or schema.get('type') != 'object' or not isinstance(schema.get('properties'), dict):
+            return False
+        (dst / installer.name).write_bytes(data)
+        return True
+    if installer.name.endswith(('.tar', '.tar.gz', '.tgz', '.tar.xz')):
+        shutil.copyfile(installer, dst / installer.name)
+        return True
+    if (suffix == '.deb' and not header.startswith(b'!<arch>\n')
+            or suffix == '.exe' and not header.startswith(b'MZ')
+            or suffix == '.appimage' and (not header.startswith(b'\x7fELF') or header[8:11] != b'AI\x02')):
+        return False
     if suffix == '.deb':
         return (vendor(['dpkg-deb', '-x', str(installer), str(dst / 'payload')]) == 'pass'
                 and vendor(['dpkg-deb', '-e', str(installer), str(dst / 'control')]) == 'pass')
@@ -218,8 +275,12 @@ def audit(source, installers, *, structural_only=False):
         for index, installer in enumerate(installers):
             dst = unpacked / str(index)
             dst.mkdir()
-            if not safe_name(installer.name) or not expand(installer.resolve(), dst, folder):
+            if (not safe_name(installer.name) or installer.is_symlink() or not installer.is_file()
+                    or installer.stat().st_size > LIMIT or not expand(installer.resolve(), dst, folder)):
                 findings.append({'rule': 'installer-unpack', 'path': clean_path(installer.name)})
+            elif installer.suffix.lower() not in {'.zip', '.apk'}:
+                for rule in signature_rules(installer.read_bytes()):
+                    findings.append({'rule': 'binary-envelope-' + rule, 'path': clean_path(installer.name)})
         findings += inspect(source_scan, None if structural_only else extra)
         findings += inspect(unpacked, None if structural_only else extra)
         checks = {'structural_nested_manifest': 'fail' if findings else 'pass'}

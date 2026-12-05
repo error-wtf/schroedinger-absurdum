@@ -5,11 +5,14 @@ import re
 import time
 
 import engine
+from runtime_control import require_network_allowed
+from snapshot_catalog import unique_json
 
 
 class CatalogConnection:
-    def __init__(self, url):
+    def __init__(self, url, *, data_root=None):
         self.url = url
+        self.data_root = data_root
         self.deadline = time.monotonic() + 45
         self.seq = 0
         self.session = None
@@ -31,6 +34,7 @@ class CatalogConnection:
         if not notification:
             request['id'] = self.seq
         try:
+            require_network_allowed(self.data_root)
             conn.request('POST', self.url.path, body=json.dumps(request).encode(), headers=headers)
             with conn.getresponse() as response:
                 if notification and response.status == 202:
@@ -45,12 +49,23 @@ class CatalogConnection:
                 session = response.getheader('Mcp-Session-Id')
                 if method == 'initialize' and session:
                     raise ValueError('Source requires a stateful session; only stateless catalogs are supported.')
-            envelope = json.loads(data)
-            if envelope.get('id') != self.seq or 'error' in envelope or not isinstance(envelope.get('result'), dict):
+            envelope = unique_json(data)
+            if (not isinstance(envelope, dict) or envelope.get('jsonrpc') != '2.0'
+                    or envelope.get('id') != self.seq or 'error' in envelope or not isinstance(envelope.get('result'), dict)):
                 raise ValueError('MCP catalog request failed or returned an invalid envelope.')
             return envelope['result']
         finally:
             conn.close()
+
+    def initialize(self):
+        hello = self.send('initialize', {'protocolVersion': self.version, 'capabilities': {},
+                                         'clientInfo': {'name': 'schroedinger-catalog', 'version': '1'}})
+        version = hello.get('protocolVersion') if isinstance(hello, dict) else None
+        if version not in ('2025-03-26', '2025-06-18', '2025-11-25', '2026-07-28'):
+            raise ValueError('Unsupported catalog protocol version.')
+        self.version = version
+        self.send('notifications/initialized', {}, notification=True)
+        return hello
 
     def tool(self, name, **args):
         result = self.send('tools/call', {'name': name, 'arguments': args})
@@ -61,7 +76,7 @@ class CatalogConnection:
             parts = result.get('content')
             if not isinstance(parts, list) or len(parts) != 1 or parts[0].get('type') != 'text':
                 raise ValueError(f'Catalog tool {name} did not return JSON data.')
-            value = json.loads(parts[0]['text'])
+            value = unique_json(parts[0]['text'])
         if not isinstance(value, dict):
             raise ValueError(f'Catalog tool {name} returned a non-object.')
         return value
@@ -100,15 +115,9 @@ def read_document(call, persona, name):
     raise ValueError('Catalog document exceeds quota.')
 
 
-def fetch(url, words):
-    mcp = CatalogConnection(url)
-    hello = mcp.send('initialize', {'protocolVersion': mcp.version, 'capabilities': {},
-                                    'clientInfo': {'name': 'schroedinger-catalog', 'version': '1'}})
-    version = hello.get('protocolVersion') if isinstance(hello, dict) else None
-    if version not in ('2025-03-26', '2025-06-18', '2025-11-25'):
-        raise ValueError('Unsupported catalog protocol version.')
-    mcp.version = version
-    mcp.send('notifications/initialized', {}, notification=True)
+def fetch(url, words, *, data_root=None):
+    mcp = CatalogConnection(url, data_root=data_root)
+    mcp.initialize()
     label = mcp.tool('get_manifest')
     revision = label.get('catalog_sha256')
     count = label.get('persona_count')

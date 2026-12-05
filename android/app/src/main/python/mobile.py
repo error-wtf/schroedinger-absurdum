@@ -22,6 +22,24 @@ def draft():
     return render('auskunft')
 
 
+def dns_preview(choice, protocol='dns', primary='', secondary='', endpoint=''):
+    from shield_setup import dns_plan
+
+    row = dns_plan('android', choice, protocol, primary, secondary, endpoint)
+    detail = row['endpoint'] or ', '.join(row['servers']) or '—'
+    return '\n'.join(line for line in (row['choices'][choice], f'Resolver: {detail}', row['adapter'],
+                     row['provider_notice'], row['checks_before_change'] or 'Kein Providerwechsel und keine Installation.',
+                     'Vorschau – keine DNS- oder VPN-Änderung. Personas bleiben unabhängig.') if line)
+
+
+def dns_preview_data(choice, protocol='dns', primary='', secondary='', endpoint=''):
+    from shield_setup import dns_plan
+
+    row = dns_plan('android', choice, protocol, primary, secondary, endpoint)
+    return json.dumps({'display': dns_preview(choice, protocol, primary, secondary, endpoint),
+                       'dot_hostname': (row['endpoint'] or '') if row['protocol'] == 'dot' else ''}, ensure_ascii=False)
+
+
 def edit(seed, data, name, bio, story, topic, replace):
     from persona_sources import studio
     root, storage = Path(seed), Path(data)

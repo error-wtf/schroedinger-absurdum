@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from zipfile import ZipFile
+from version import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -16,16 +17,26 @@ class ReleasePackaging(unittest.TestCase):
         subprocess.run([sys.executable, str(ROOT / 'packaging/build.py'), format_, str(dst)], check=True)
         return next(dst.iterdir())
 
+    @unittest.skipUnless(shutil.which('git'), 'Git clean-room tooling')
+    def test_publisher_is_in_clean_git_revision(self):
+        with tempfile.TemporaryDirectory() as work:
+            repo = self.build('clean', Path(work) / 'staging')
+            snapshot = subprocess.check_output(['git', '-C', repo, 'show', 'HEAD:PERSONA_PUBLISHER.pem'])
+            self.assertEqual((ROOT / 'PERSONA_PUBLISHER.pem').read_bytes(), snapshot)
+            self.assertEqual(b'', subprocess.check_output(['git', '-C', repo, 'status', '--porcelain']))
+
     def test_zip_repeatable_and_portable_contains_shared_runtime(self):
         with tempfile.TemporaryDirectory() as work:
             work = Path(work)
             a = self.build('zip', work / 'a')
             b = self.build('zip', work / 'b')
             self.assertEqual(hashlib.sha256(a.read_bytes()).digest(), hashlib.sha256(b.read_bytes()).digest())
-            self.assertIn('RC1', a.name)
+            self.assertEqual(f'SCHROEDINGER-ABSURDUM-{VERSION}-Source.zip', a.name)
             port = self.build('portable', work / 'c')
             with ZipFile(port) as z:
-                self.assertEqual(48, sum(p.endswith('/queries.md') for p in z.namelist()))
+                self.assertEqual(48, sum('/personas/' in p and '/templates/' not in p and p.endswith('/queries.md')
+                                         for p in z.namelist()))
+                self.assertTrue(any(p.endswith('/snapshot_manager.py') for p in z.namelist()))
                 self.assertTrue(any(p.endswith('/source_feed.py') for p in z.namelist()))
                 self.assertTrue(any(p.endswith('/launchers/installed.cmd') for p in z.namelist()))
                 self.assertFalse(any('custom_personas' in p for p in z.namelist()))

@@ -4,6 +4,9 @@ plugins {
 }
 
 def core = rootProject.projectDir.parentFile
+if (providers.gradleProperty('schroedingerBuildDir').isPresent()) {
+    layout.buildDirectory.set(file(providers.gradleProperty('schroedingerBuildDir').get()))
+}
 def generatedPython = layout.buildDirectory.dir('generated/sharedPython')
 def generatedAssets = layout.buildDirectory.dir('generated/sharedAssets')
 
@@ -18,8 +21,8 @@ android {
         applicationId 'wtf.error.schroedinger'
         minSdk 24
         targetSdk 36
-        versionCode 801
-        versionName '0.8.1-rc.1'
+        versionCode 901
+        versionName '0.9.0-rc.2'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
     sourceSets.main.assets.srcDir(generatedAssets)
@@ -32,12 +35,12 @@ chaquopy {
 
 tasks.register('syncSharedPython', Sync) {
     from(core) {
-        include 'engine.py', 'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json', 'persona_sources.py', 'snapshot_verify.py'
+        include 'engine.py', 'version.py', 'runtime_control.py', 'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json', 'persona_sources.py', 'snapshot_verify.py', 'shield_setup.py', 'shield_hosts.py', 'snapshot_updates.py', 'snapshot_catalog.py', 'snapshot_manager.py', 'source_feed.py', 'ed25519_verify.py'
     }
     into(generatedPython)
 }
 tasks.register('syncSharedAssets', Sync) {
-    from(core) { include 'personas/*/bio.md', 'personas/*/stories.md', 'personas/*/queries.md', 'denylist.txt', 'persona_axes.json', 'public-release/LICENSE' }
+    from(core) { include 'personas/*/bio.md', 'personas/*/stories.md', 'personas/*/queries.md', 'denylist.txt', 'persona_axes.json', 'public-release/LICENSE', 'PERSONA_PUBLISHER.pem' }
     into(generatedAssets.map { it.dir('seed') })
 }
 tasks.named('preBuild').configure { dependsOn('syncSharedPython', 'syncSharedAssets') }

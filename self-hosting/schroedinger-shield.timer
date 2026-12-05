@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the weekly SCHROEDINGER Shield refresh deadline daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

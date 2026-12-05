@@ -207,7 +207,7 @@ def refresh(root, name, *, resource_root=engine.ROOT):
     source = next((x for x in registry(root) if x['name'] == name and x['enabled']), None)
     if source is None:
         raise ValueError('Aktive, konfigurierte Quelle erforderlich.')
-    revision, personas = fetch(validate_url(source['location']), engine.deny_words(resource_root))
+    revision, personas = fetch(validate_url(source['location']), engine.deny_words(resource_root), data_root=root)
     path = root / '.source-cache'
     path.mkdir(exist_ok=True)
     if path.is_symlink():

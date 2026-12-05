@@ -9,6 +9,8 @@ import sqlite3
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from runtime_control import require_network_allowed
+
 
 def validate(url):
     address = urlsplit(url)
@@ -19,6 +21,7 @@ def validate(url):
 
 class HTTPSRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        require_network_allowed()
         return super().redirect_request(req, fp, code, msg, headers, validate(newurl))
 
 
@@ -28,6 +31,7 @@ def download(url, output, quota):
         raise ValueError('Positive download limit required.')
     if output.is_symlink():
         raise ValueError('Destination must not be a symbolic link.')
+    require_network_allowed()
     lock_path = output.with_name(output.name + '.download.sqlite3')
     if lock_path.is_symlink():
         raise ValueError('Unsafe download lock path.')
@@ -48,6 +52,7 @@ def locked_download(url, output, quota):
     headers = {'Accept-Encoding': 'identity'}
     if stored and previous.get('url') == url and previous.get('etag', '').startswith('"'):
         headers.update({'Range': f'bytes={stored}-', 'If-Range': previous['etag']})
+    require_network_allowed()
     with build_opener(HTTPSRedirect()).open(Request(url, headers=headers), timeout=30) as response:
         etag = response.headers.get('ETag', '')
         if response.status == 206:
@@ -83,6 +88,7 @@ def locked_download(url, output, quota):
             os.fsync(file.fileno())
         if size is not None and stored != size:
             raise ValueError('Incomplete download.')
+    require_network_allowed()
     partial.replace(output)
     state.unlink()
     return stored
