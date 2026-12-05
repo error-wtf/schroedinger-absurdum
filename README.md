@@ -6,6 +6,8 @@
 fiktive Personas und ein Forschungswerkzeug für Datenschutz. Der Snapshot
 enthält 48 Personas und benötigt weder ein Konto noch ein KI-Modell.
 
+[![Be who you want! – Video auf YouTube ansehen](https://i.ytimg.com/vi/gy-tX4wWs5I/hqdefault.jpg)](https://www.youtube.com/watch?v=gy-tX4wWs5I)
+
 - [Plattformen und Installation](PLATFORMS.md)
 - [Privacy Lab und Benchmark](BENCHMARK.md)
 - [Eigene Personas und verteilte Quellen](FEDERATION.md)
