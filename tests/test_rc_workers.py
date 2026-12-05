@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -39,7 +40,7 @@ class WorkerReleaseTests(unittest.TestCase):
                 worker.run(Path(temp), engine.ROOT / 'personas', 1, 10, 1,
                            lambda *args: {'topic': 'https://private.invalid', 'story': ROW['story']},
                            lambda _: 'test-digest')
-            with sqlite3.connect(Path(temp) / 'proposals.sqlite3') as db:
+            with closing(sqlite3.connect(Path(temp) / 'proposals.sqlite3')) as db:
                 self.assertEqual(db.execute('SELECT count(*) FROM proposals').fetchone()[0], 0)
 
     def test_export_requires_content_bound_approval(self):
@@ -49,7 +50,7 @@ class WorkerReleaseTests(unittest.TestCase):
                                 lambda *args: dict(ROW), lambda _: 'test-digest')
             with self.assertRaisesRegex(ValueError, 'review|Review'):
                 worker.export(root, engine.ROOT / 'personas', result['edition'], 'test-digest', root / 'unreviewed.zip')
-            with sqlite3.connect(root / 'proposals.sqlite3') as db:
+            with closing(sqlite3.connect(root / 'proposals.sqlite3')) as db:
                 persona = db.execute('SELECT persona FROM proposals').fetchone()[0]
             worker.review(root, result['edition'], 'test-digest', persona, True,
                           'Hermes-maintainer', 'Schema, Fiction, safety and repetition checked locally.')
@@ -57,7 +58,7 @@ class WorkerReleaseTests(unittest.TestCase):
             worker.export(root, engine.ROOT / 'personas', result['edition'], 'test-digest', target)
             with ZipFile(target) as archive:
                 self.assertIn(ROW['topic'], archive.read(f'personas/{persona}/queries.md').decode())
-            with sqlite3.connect(root / 'proposals.sqlite3') as db:
+            with closing(sqlite3.connect(root / 'proposals.sqlite3')) as db, db:
                 db.execute('UPDATE proposals SET content=?', (json.dumps({**ROW, 'story': 'Eine andere Szene ohne erneute inhaltliche Prüfung.'}),))
             with self.assertRaisesRegex(ValueError, 'review|Review'):
                 worker.export(root, engine.ROOT / 'personas', result['edition'], 'test-digest', root / 'changed.zip')
