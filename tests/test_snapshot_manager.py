@@ -1,4 +1,7 @@
+import base64
 import ctypes.util
+import hashlib
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +11,12 @@ import ed25519_verify
 import engine
 import snapshot_manager as manager
 from snapshot_catalog import OFFICIAL_MCP
+
+
+# RFC 8032 §7.1, test 1: empty signed message.
+RFC_PUBLIC = bytes.fromhex('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')
+RFC_SIGNATURE = bytes.fromhex('e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155'
+                              '5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b')
 
 
 class SnapshotManagerTest(unittest.TestCase):
@@ -40,13 +49,19 @@ class SnapshotManagerTest(unittest.TestCase):
             self.assertEqual([], manager.installed(root))
             self.assertEqual((), manager.active_layers(root))
 
-    @unittest.skipUnless(ctypes.util.find_library('crypto'), 'requires an OpenSSL shared library')
+    def test_publisher_verifier_accepts_rfc8032_and_rejects_tampering(self):
+        pem = (b'-----BEGIN PUBLIC KEY-----\n' + base64.b64encode(ed25519_verify.SPKI + RFC_PUBLIC)
+               + b'\n-----END PUBLIC KEY-----\n')
+        self.assertEqual(hashlib.sha256(RFC_PUBLIC).hexdigest(), ed25519_verify.verify(b'', RFC_SIGNATURE, pem))
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            ed25519_verify.verify(b'x', RFC_SIGNATURE, pem)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'the native provider probe uses Linux OpenSSL')
     def test_native_eddsa_rfc8032_with_tamper_control(self):
-        # RFC 8032 §7.1, test 1: empty signed message.
-        public = bytes.fromhex('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')
-        signature = bytes.fromhex('e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155'
-                                  '5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b')
+        # macOS can abort when a process dlopens its system libcrypto stub.
+        # The portable test exercises the real desktop backend on all platforms.
         library = ctypes.util.find_library('crypto')
-        assert library is not None
-        self.assertTrue(ed25519_verify.verify_openssl(b'', signature, public, library))
-        self.assertFalse(ed25519_verify.verify_openssl(b'x', signature, public, library))
+        if not library:
+            self.skipTest('requires an OpenSSL shared library')
+        self.assertTrue(ed25519_verify.verify_openssl(b'', RFC_SIGNATURE, RFC_PUBLIC, library))
+        self.assertFalse(ed25519_verify.verify_openssl(b'x', RFC_SIGNATURE, RFC_PUBLIC, library))

@@ -1,5 +1,6 @@
 """DNS plans are offline, portable, and never selectable by a vendor default."""
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -20,6 +21,18 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(plan['fallback'])
         self.assertFalse(plan['system_changed'])
         self.assertIn('custom', plan['choices'])
+
+    def test_redirected_dns_plan_is_utf8_on_a_legacy_code_page(self):
+        proc = subprocess.run([sys.executable, '-B', str(ROOT / 'install_check.py'), '--dns-setup'],
+                              capture_output=True, timeout=15, check=True,
+                              env={**os.environ, 'PYTHONIOENCODING': 'cp1252'})
+        try:
+            plan = json.loads(proc.stdout)
+        except UnicodeDecodeError as exc:
+            self.fail(f'DNS setup must emit UTF-8 to a pipe: {exc}')
+        self.assertEqual('Bestehenden DNS unverändert beibehalten', plan['choices']['keep'])
+        self.assertFalse(plan['network_contacted'])
+        self.assertFalse(plan['system_changed'])
 
     def test_custom_validated_on_every_platform_no_silent_fallback(self):
         from shield_setup import dns_plan

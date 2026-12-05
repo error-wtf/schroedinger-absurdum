@@ -2,6 +2,7 @@
 """Read-only capability detection; no installation, cloud requests or model inference."""
 import json, shutil, sqlite3, sys
 from contextlib import closing
+from io import TextIOWrapper
 from platform_support import detect_platform
 
 def detect():
@@ -44,6 +45,9 @@ if __name__ == '__main__':
                     or args.probe_resolver is not None or any((args.primary, args.secondary, args.endpoint))):
                 parser.error('DNS arguments require --dns-setup')
             result = detect()
+        # JSON consumers expect UTF-8 even when Windows redirects stdout to a legacy code page.
+        if isinstance(sys.stdout, TextIOWrapper):
+            sys.stdout.reconfigure(encoding='utf-8')
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if 'probe' in result and not result['probe']['answers']:
             raise SystemExit(1)
