@@ -25,7 +25,7 @@ if __name__ == '__main__':
     parser.add_argument('--secondary', default='')
     parser.add_argument('--endpoint', default='')
     parser.add_argument('--detect-current', action='store_true', help='Read local resolver settings without changing them')
-    parser.add_argument('--probe-resolver', metavar='IP', help='Test exactly one selected plain DNS server with example.org A')
+    parser.add_argument('--probe-resolver', metavar='IP', help='Test one IP from the selected DNS/DoT/DoH plan with example.org A')
     parser.add_argument('--approve-dns-probe', action='store_true', help='Explicitly allow that one query to the selected server')
     args = parser.parse_args()
     try:

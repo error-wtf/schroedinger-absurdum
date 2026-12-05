@@ -47,6 +47,25 @@ class SetupTests(unittest.TestCase):
                                  'https://[2001:db8::14]:443/dns-query')
         self.assertIn('extern', dns_plan('android', 'custom', 'doh', endpoint='https://dns.example.test/dns-query')['adapter'])
 
+    def test_public_family_is_opt_in_and_cannot_borrow_the_default_resolver(self):
+        from dns_probe import probe_target
+        from shield_setup import PUBLIC_IPS, FAMILY_IPS, dns_plan
+
+        for platform in ('linux', 'windows', 'macos', 'android'):
+            with self.subTest(platform=platform):
+                self.assertEqual(dns_plan(platform)['choice'], 'keep')
+                self.assertEqual(dns_plan(platform, 'adguard-public', 'dot')['servers'], list(PUBLIC_IPS))
+                plan = dns_plan(platform, 'adguard-family', 'doh')
+                self.assertEqual(plan['servers'], list(FAMILY_IPS))
+                self.assertEqual(plan['endpoint'], 'https://family.adguard-dns.com/dns-query')
+                self.assertEqual([], plan['fallback'])
+                self.assertFalse(plan['system_changed'])
+                self.assertEqual((FAMILY_IPS[0], 'doh', plan['endpoint'], 443), probe_target(plan, FAMILY_IPS[0]))
+                with self.assertRaises(ValueError):
+                    probe_target(plan, PUBLIC_IPS[0])
+                with self.assertRaises(ValueError):
+                    probe_target({**plan, 'endpoint': 'https://dns.adguard-dns.com/dns-query'}, FAMILY_IPS[0])
+
     def test_broken_protocol_and_ambiguous_request_fail_closed(self):
         from shield_setup import dns_plan
         # Construct a synthetic userinfo value at runtime. Shipped test sources

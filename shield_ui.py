@@ -1,9 +1,11 @@
 """Tk Privacy Center. It never escalates privileges or changes DNS on its own."""
 import json
+from queue import Empty, Queue
 import shlex
+from threading import Thread
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import shield
 from platform_support import detect_platform
@@ -57,6 +59,10 @@ class PrivacyCenter:
         self._buttons(setup, ('Konfiguration vorschauen', self.setup_plan),
                       ('Lokale DNS-Konfiguration lesen', lambda: self.setup_plan(detect=True)),
                       ('Entwurf kopieren', self.copy_setup))
+        self.probe_button = ttk.Button(setup, text='Einzelnen DNS-Resolver testen…', command=self.test_resolver)
+        self.probe_button.pack(anchor='w', pady=(4, 0))
+        self.probe_pending = None
+        self.window.bind('<Destroy>', self.cancel_probe_display, add=True)
         self.dns_output = self._text(setup, 12)
         self.status()
         self.setup_plan()
@@ -219,3 +225,65 @@ class PrivacyCenter:
         if row is not None:
             self.window.clipboard_clear()
             self.window.clipboard_append(json.dumps(row, ensure_ascii=False, indent=2))
+
+    def cancel_probe_display(self, event):
+        if event.widget == self.window and self.probe_pending is not None:
+            self.window.after_cancel(self.probe_pending)
+            self.probe_pending = None
+
+    def test_resolver(self):
+        from dns_probe import QUERY_NAME, probe_plan, probe_target
+
+        plan = self.setup_plan()
+        if plan is None:
+            return
+        addresses = plan['servers']
+        if not addresses:
+            self._put(self.dns_output, 'Kein Test: Wähle einen Resolver mit einer expliziten IP. '
+                      'Bei DoT/DoH bleibt die Vorschau ohne IP weiterhin möglich.')
+            return
+        index = 1
+        if len(addresses) > 1:
+            index = simpledialog.askinteger('Resolver für diesen Test wählen',
+                '\n'.join(f'{i}. {ip}' for i, ip in enumerate(addresses, 1)), parent=self.window,
+                minvalue=1, maxvalue=len(addresses), initialvalue=1)
+            if index is None:
+                return
+        try:
+            address, transport, endpoint, port = probe_target(plan, addresses[index - 1])
+        except ValueError as exc:
+            self._put(self.dns_output, str(exc))
+            return
+        if not messagebox.askyesno('Eine DNS-Anfrage freigeben?',
+                f'Ziel-IP: {address}\nPort: {port} · {transport}\n'
+                + (f'TLS-Ziel: {endpoint}\n' if endpoint else 'Unverschlüsselter DNS-Test.\n')
+                + f'Testname: {QUERY_NAME}\n\nDer ausgewählte Resolver erhält die Anfrage und deine IP. '
+                'Keine Ersatzserver und keine Änderung am System. Ein Test belegt keine Filterwirkung.',
+                parent=self.window, default='no'):
+            return
+        self.probe_button.state(['disabled'])
+        self._put(self.dns_output, 'Warte auf den ausdrücklich freigegebenen DNS-Test…')
+        pending = Queue(maxsize=1)
+
+        def run():
+            try:
+                result = probe_plan(plan, address, approved=True)
+                pending.put(json.dumps(result, ensure_ascii=False, indent=2))
+            except (ValueError, OSError) as exc:
+                pending.put(f'DNS-Test fehlgeschlagen: {exc}')
+            except Exception as exc:
+                # Always return to the UI; do not print raw network/loader exceptions.
+                pending.put(f'DNS-Test fehlgeschlagen ({type(exc).__name__}).')
+
+        def display():
+            self.probe_pending = None
+            try:
+                output = pending.get_nowait()
+            except Empty:
+                self.probe_pending = self.window.after(80, display)
+                return
+            self._put(self.dns_output, output)
+            self.probe_button.state(['!disabled'])
+
+        Thread(target=run, daemon=True).start()
+        self.probe_pending = self.window.after(80, display)

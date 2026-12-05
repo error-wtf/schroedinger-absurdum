@@ -12,6 +12,7 @@ DNS_CHOICES = {
     'keep': 'Bestehenden DNS unverändert beibehalten',
     'custom': 'Eigenen DNS / Pi-hole / AdGuard Home / anderen Resolver verwenden',
     'adguard-public': 'Kostenlosen öffentlichen AdGuard DNS verwenden (optional)',
+    'adguard-family': 'Öffentlichen AdGuard DNS mit Family Protection wählen (optional)',
     'adguard-home': 'AdGuard Home installieren und einrichten (Anleitung, optional)',
     'skip': 'DNS-Einrichtung überspringen',
 }
@@ -19,6 +20,12 @@ PROTOCOLS = ('dns', 'dot', 'doh')
 PUBLIC_IPS = ('94.140.14.14', '94.140.15.15', '2a10:50c0::ad1:ff', '2a10:50c0::ad2:ff')
 PUBLIC_DOT = 'dns.adguard-dns.com'
 PUBLIC_DOH = 'https://dns.adguard-dns.com/dns-query'
+FAMILY_IPS = ('94.140.14.15', '94.140.15.16', '2a10:50c0::bad1:ff', '2a10:50c0::bad2:ff')
+FAMILY_DOT = 'family.adguard-dns.com'
+PUBLIC_PROFILES = {
+    'adguard-public': (PUBLIC_IPS, PUBLIC_DOT, PUBLIC_DOH),
+    'adguard-family': (FAMILY_IPS, FAMILY_DOT, f'https://{FAMILY_DOT}/dns-query'),
+}
 
 
 def _ip(text):
@@ -87,11 +94,11 @@ def dns_plan(platform, choice='keep', protocol='dns', primary='', secondary='', 
         servers = [_ip(ip) for ip in (primary, secondary) if ip]
         if len(servers) != len(set(servers)):
             raise ValueError('Primärer und sekundärer Resolver sind identisch')
-    elif choice == 'adguard-public':
-        if protocol == 'dns':
-            servers = list(PUBLIC_IPS)
-        else:
-            uri = PUBLIC_DOT if protocol == 'dot' else PUBLIC_DOH
+    elif choice in PUBLIC_PROFILES:
+        ips, dot, doh = PUBLIC_PROFILES[choice]
+        # These are selectable IPs for one explicit probe, never automatic fallbacks.
+        servers = list(ips)
+        uri = {'dns': None, 'dot': dot, 'doh': doh}[protocol]
     else:
         protocol = None
     if choice == 'adguard-home':
@@ -103,9 +110,12 @@ def dns_plan(platform, choice='keep', protocol='dns', primary='', secondary='', 
     return {'platform': platform, 'choice': choice, 'choices': DNS_CHOICES, 'protocol': protocol,
             'servers': servers, 'endpoint': uri, 'fallback': [], 'adapter': adapter,
             'system_changed': False, 'network_contacted': False, 'persona_requires_dns': False,
-            'provider_notice': ('Der ausgewählte Resolver verarbeitet die an ihn gesendeten DNS-Anfragen. '
-                                'Öffentlicher AdGuard DNS übernimmt keine lokalen Shield-Listen.') if choice == 'adguard-public' else (
-                                'Der von dir ausgewählte Resolver verarbeitet die an ihn gesendeten DNS-Anfragen.' if protocol else None),
+            'provider_notice': (
+                'Der unabhängige Drittanbieter AdGuard verarbeitet die an ihn gesendeten DNS-Anfragen. '
+                'Öffentlicher AdGuard DNS übernimmt keine lokalen Shield-Listen.' + (
+                    ' Family Protection aktiviert zusätzlich Inhaltsfilter und ggf. Safe Search.'
+                    if choice == 'adguard-family' else '')) if choice in PUBLIC_PROFILES else (
+                'Der von dir ausgewählte Resolver verarbeitet die an ihn gesendeten DNS-Anfragen.' if protocol else None),
             'checks_before_change': ('Bisherige Adapter-/VPN- und Split-DNS-Einstellungen sichern; den gewählten '
                                      'Resolver und private Namen getrennt testen; OS-Einwilligung einholen. '
                                      'Wiederherstellung in derselben nativen Oberfläche.') if protocol else None}

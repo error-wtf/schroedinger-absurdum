@@ -96,17 +96,19 @@ public final class MainActivity extends Activity {
     }
 
     private void dnsMenu() {
-        String[] keys = {"keep", "custom", "adguard-public", "adguard-home", "skip"};
+        String[] keys = {"keep", "custom", "adguard-public", "adguard-family", "adguard-home", "skip"};
         String[] labels = {"Bestehenden DNS unverändert beibehalten", "Eigenen DNS / Pi-hole / AdGuard Home verwenden",
-            "Kostenlosen öffentlichen AdGuard DNS verwenden", "AdGuard Home einrichten (Anleitung)",
-            "DNS-Einrichtung überspringen"};
+            "Kostenlosen öffentlichen AdGuard DNS verwenden", "AdGuard Family Protection (optional)",
+            "AdGuard Home einrichten (Anleitung)", "DNS-Einrichtung überspringen"};
         new AlertDialog.Builder(this).setTitle("DNS Setup – Vorschau")
             .setSingleChoiceItems(labels, 0, (dialog, index) -> {
                 dialog.dismiss();
-                if (index == 1) {
+                String choice = keys[index];
+                if (choice.equals("custom")) {
                     customDns();
                 } else {
-                    showDns(keys[index], index == 2 ? "dot" : "dns", "", "", "");
+                    boolean publicDns = choice.equals("adguard-public") || choice.equals("adguard-family");
+                    showDns(choice, publicDns ? "dot" : "dns", "", "", "");
                 }
             }).setNegativeButton("Schließen", null)
             .setNeutralButton("Private DNS lesen", (dialog, item) -> readPrivateDns())

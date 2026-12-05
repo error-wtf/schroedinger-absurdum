@@ -1,38 +1,78 @@
-"""Explicit one-resolver diagnostic using the system's BIND dig client."""
+"""One separately approved DNS diagnostic; never modifies OS or resolver settings."""
 
 import ipaddress
 import os
 import re
 import shutil
 import subprocess
+from urllib.parse import urlsplit
 
 from runtime_control import require_network_allowed
 from shield_hosts import domain_name
-from shield_setup import PUBLIC_IPS, _ip
+from shield_setup import PROTOCOLS, PUBLIC_PROFILES, _ip, normalize_endpoint
 
 
 QUERY_NAME = 'example.org'
 
 
-def probe_plan(plan, server, *, approved=False, timeout=3, port=53, name=QUERY_NAME, query_type='A'):
+def probe_target(plan, server, *, port=None):
+    choice, protocol = plan.get('choice'), plan.get('protocol')
+    if (choice not in ('custom', *PUBLIC_PROFILES) or protocol not in PROTOCOLS
+            or plan.get('fallback') != [] or plan.get('system_changed') is not False):
+        raise ValueError('Test nur für einen ausdrücklich ausgewählten Resolver, ohne Fallback.')
+    selected = _ip(server)
+    servers, endpoint = plan.get('servers'), plan.get('endpoint')
+    if not isinstance(servers, list) or selected not in servers:
+        raise ValueError('Der Resolver muss als IP im gewählten Plan stehen.')
+    if choice in PUBLIC_PROFILES:
+        ips, dot, doh = PUBLIC_PROFILES[choice]
+        if tuple(servers) != ips or endpoint != {'dns': None, 'dot': dot, 'doh': doh}[protocol]:
+            raise ValueError('Das öffentliche DNS-Profil wurde verändert.')
+    if protocol == 'dns':
+        if endpoint is not None:
+            raise ValueError('Klartext-DNS benötigt keinen verschlüsselten Endpunkt.')
+        default = 53
+    else:
+        if not isinstance(endpoint, str) or endpoint != normalize_endpoint(protocol, endpoint):
+            raise ValueError('Der verschlüsselte Endpunkt fehlt oder ist nicht kanonisch.')
+        default = 853
+        if protocol == 'doh':
+            url = urlsplit(endpoint)
+            if '%' in selected or not url.path.isascii():
+                raise ValueError('DoH benötigt eine ungescopte IP und einen ASCII-URL-Pfad.')
+            default = url.port or 443
+            try:
+                url_address = ipaddress.ip_address(url.hostname or '')
+            except ValueError:
+                url_address = None
+            if url_address is not None and ipaddress.ip_address(selected) != url_address:
+                raise ValueError('Die Test-IP widerspricht der IP in der DoH-URL.')
+            if port is not None and port != default:
+                raise ValueError('Der DoH-Port muss aus der bestätigten HTTPS-URL stammen.')
+    used_port = default if port is None else port
+    if type(used_port) is not int or not 1 <= used_port <= 65535:
+        raise ValueError('Ungültiger DNS-Port.')
+    return selected, protocol, endpoint, used_port
+
+
+def probe_plan(plan, server, *, approved=False, timeout=3, port=None, name=QUERY_NAME, query_type='A'):
     if approved is not True:
         raise ValueError('Ein einzelner DNS-Test benötigt ausdrückliche Zustimmung.')
-    if (plan.get('choice') not in ('custom', 'adguard-public') or plan.get('protocol') != 'dns'
-            or plan.get('fallback') != [] or plan.get('system_changed') is not False):
-        raise ValueError('Test nur für einen ausdrücklich ausgewählten Klartext-DNS-Resolver, ohne Fallback.')
-    selected = _ip(server)
-    servers = plan.get('servers')
-    if (not isinstance(servers, list) or selected not in servers
-            or (plan['choice'] == 'adguard-public' and selected not in PUBLIC_IPS)):
-        raise ValueError('Der Resolver muss im gewählten Plan stehen.')
-    if type(port) is not int or not 1 <= port <= 65535 or type(timeout) is not int or not 1 <= timeout <= 5:
-        raise ValueError('Ungültiger DNS-Port oder Timeout.')
+    selected, protocol, endpoint, port = probe_target(plan, server, port=port)
+    if type(timeout) is not int or not 1 <= timeout <= 5:
+        raise ValueError('Ungültiger DNS-Timeout.')
     if query_type not in ('A', 'AAAA'):
         raise ValueError('Nur A und AAAA werden getestet.')
     question = domain_name(name) + '.'
+    require_network_allowed()
     result = {'resolver': selected, 'port': port, 'name': question, 'type': query_type,
               'status': 'UNAVAILABLE', 'answers': [], 'fallback': [], 'system_changed': False,
-              'network_attempted': False, 'filtering_proven': False}
+              'network_attempted': False, 'filtering_proven': False, 'transport': protocol,
+              'certificate_verified': False}
+    if protocol != 'dns':
+        from dns_encrypted import encrypted_probe
+
+        return encrypted_probe(result, endpoint, timeout)
     dig = shutil.which('dig')
     if dig is None:
         return result

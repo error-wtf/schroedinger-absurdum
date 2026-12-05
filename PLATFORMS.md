@@ -54,6 +54,8 @@ zusätzliche Prüfungen, einen geeigneten Release-Schlüssel und Freigabe.
 --endpoint HTTPS_URL`, kannst du einen eigenen Resolver planen. `--detect-current`
 liest, soweit verfügbar, lokale Resolver-Adressen; keine Übertragung. Die GUI
 bietet dieselbe Auswahl. Der normale Installer ändert weder DNS noch Hosts.
+Privacy Center und CLI bieten einen separat freizugebenden [DNS-Einzeltest](DNS_DIAGNOSTICS.md)
+für Klartext-DNS, DoT und DoH, sofern die optionalen Werkzeuge verfügbar sind.
 
 Auf Linux installiert das DEB den Code, setzt aber keine Regeln. In einer
 vertrauenswürdigen, systemweit installierten Version liegt der kleine Admin-Helper

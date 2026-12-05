@@ -20,6 +20,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install -r requirements-benchmark.txt -r requirements-maintenance.txt -r requirements-mcp.txt
+      - run: 'python -m pip install --require-hashes --only-binary=:all: -r requirements-dns.lock'
       - run: python -B -m unittest discover -s tests -v
       - run: python -B install_check.py --dns-setup
       - name: Build and verify Linux package
