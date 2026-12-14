@@ -175,8 +175,9 @@ class AutopilotWorker(QThread):
             )
             if self.params.get('background'):
                 autopilot.AUTOPILOT.start_background(
-                    interval_seconds=3600,
+                    interval_seconds=900,
                     dns_choice=self.params.get('dns_choice', 'adguard-public'),
+                    include_international=bool(self.params.get('include_international')),
                     auto_send=bool(self.params.get('auto_send')),
                     auto_imap=bool(self.params.get('auto_imap')),
                     smtp_password=self.params.get('password', ''),
@@ -322,6 +323,7 @@ class MainWindow(QMainWindow):
         self.auto_pass = QLineEdit()
         self.auto_pass.setEchoMode(QLineEdit.Password)
         self.auto_pass.setPlaceholderText('Optional: App-Passwort (nur im RAM)')
+        self.auto_pass.textChanged.connect(self._on_password_typed)
         form.addRow('Name:', self.auto_name)
         form.addRow('E-Mail:', self.auto_email)
         form.addRow('Rechtsraum:', self.auto_place)
@@ -491,6 +493,12 @@ class MainWindow(QMainWindow):
         self.auto_log.setPlainText(json.dumps(center.get_status(), indent=2, ensure_ascii=False))
         self.load_persona_sample()
         self.refresh_cases()
+
+    def _on_password_typed(self, text: str):
+        has_pw = bool(text.strip())
+        if has_pw:
+            self.chk_send.setChecked(True)
+            self.chk_imap.setChecked(True)
 
     def escalate_cases(self):
         created = center.escalate_overdue_and_refused()

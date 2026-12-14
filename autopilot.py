@@ -120,27 +120,31 @@ class AutopilotRunner:
             self.last_report = report
             return report
 
-    def start_background(self, interval_seconds: int = 3600, **cycle_kwargs) -> dict:
-        """Start periodic background autopilot cycles (non-blocking)."""
+    def start_background(self, interval_seconds: int = 900, **cycle_kwargs) -> dict:
+        """Start periodic background autopilot cycles (15 min while drafts remain, 6h for ongoing monitoring)."""
         if self.running:
             return {'running': True, 'message': 'Autopilot läuft bereits.'}
         self._stop_event.clear()
         self.running = True
-        interval = max(60, int(interval_seconds))
+        base_interval = max(60, int(interval_seconds))
 
         def _loop():
             while not self._stop_event.is_set():
+                wait_for = base_interval
                 try:
-                    self.run_cycle(**cycle_kwargs)
+                    rep = self.run_cycle(**cycle_kwargs)
+                    er = rep.get('pillars', {}).get('erasure', {})
+                    if not er.get('drafts_created') and not er.get('sent'):
+                        wait_for = max(base_interval, 21600)
                 except Exception:
                     pass
-                if self._stop_event.wait(interval):
+                if self._stop_event.wait(wait_for):
                     break
             self.running = False
 
         self._thread = threading.Thread(target=_loop, daemon=True)
         self._thread.start()
-        return {'running': True, 'interval_seconds': interval}
+        return {'running': True, 'interval_seconds': base_interval}
 
     def stop_background(self) -> dict:
         """Stop background autopilot cycles."""
