@@ -224,7 +224,10 @@ def main():
         runtime_main(sys.argv[2:])
         return
     if sys.argv[1:2] == ['gui']:
-        from ui_web import main as gui_main
+        try:
+            from qt_app import main as gui_main
+        except ImportError:
+            from desktop import main as gui_main
 
         gui_main(sys.argv[2:])
         return
