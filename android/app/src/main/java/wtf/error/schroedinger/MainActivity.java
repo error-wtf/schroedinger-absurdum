@@ -129,6 +129,10 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Schließen", null).show();
     }
 
+    private void setBusy(boolean busy) {
+        for (Button button : actions) button.setEnabled(!busy);
+    }
+
     private void executeDraft(String action) {
         setBusy(true);
         worker.submit(() -> {
