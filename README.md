@@ -2,7 +2,7 @@
 
 [Deutsch](README.de.md) · [Italiano](README.it.md) · [Download Center](DOWNLOADS.md) · [Release notes](RELEASE_NOTES.md)
 
-![WHO ARE YOU?](assets/who-are-you.png)
+![WHO ARE YOU?](assets/who-are-you-icon.png)
 
 [![WHO ARE YOU? — Video](https://img.youtube.com/vi/gy-tX4wWs5I/hqdefault.jpg)](https://www.youtube.com/watch?v=gy-tX4wWs5I)
 

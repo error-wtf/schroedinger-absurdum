@@ -50,7 +50,7 @@ FILES = (
     'snapshot_verify.py', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json',
     'persona_axes.json', 'benchmark_report.json', 'privacy_lab_report.json', 'denylist.txt',
     'requirements-benchmark.txt', 'requirements-maintenance.txt', 'requirements-mcp.txt', 'requirements-mcp.lock',
-    'assets/who-are-you.png', 'assets/icon.ico',
+    'assets/who-are-you.png', 'assets/who-are-you-icon.png', 'assets/icon.ico',
     'personas/*/bio.md', 'personas/*/stories.md', 'personas/*/queries.md',
     'public-release/LICENSE', 'public-release/README.md',
     'launchers/run.sh', 'launchers/run.ps1', 'launchers/installed.cmd',
