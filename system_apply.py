@@ -1,117 +1,13 @@
-"""Real OS-level DNS & Hosts protection apply/rollback helpers (with explicit user action)."""
+"""Cross-platform OS-level DNS & Broker Telemetry apply/rollback (Linux, Windows, macOS)."""
 from __future__ import annotations
 
 import os
 import platform
 import shutil
 import subprocess
+import tempfile
 
-from shield_setup import PUBLIC_PROFILES, dns_plan
-
-
-def _active_nm_connection() -> str | None:
-    if not shutil.which('nmcli'):
-        return None
-    proc = subprocess.run(
-        ['nmcli', '-t', '-f', 'NAME,TYPE,DEVICE', 'connection', 'show', '--active'],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=False,
-    )
-    if proc.returncode != 0:
-        return None
-    for line in proc.stdout.splitlines():
-        parts = line.split(':')
-        if len(parts) >= 3 and parts[1] in ('802-3-ethernet', '802-11-wireless', 'ethernet', 'wifi'):
-            return parts[0]
-    return None
-
-
-def _run_elevated(cmd: list[str]) -> subprocess.CompletedProcess:
-    if os.geteuid() == 0 if hasattr(os, 'geteuid') else False:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
-    if shutil.which('pkexec'):
-        return subprocess.run(['pkexec', *cmd], capture_output=True, text=True, timeout=120, check=False)
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
-
-
-def current_dns_summary() -> dict:
-    """Read actual current system DNS configuration."""
-    sys_name = platform.system().lower()
-    if sys_name == 'linux':
-        if shutil.which('resolvectl'):
-            proc = subprocess.run(['resolvectl', 'dns'], capture_output=True, text=True, timeout=10, check=False)
-            if proc.returncode == 0 and proc.stdout.strip():
-                return {'platform': 'linux', 'tool': 'resolvectl', 'raw': proc.stdout.strip()}
-        if shutil.which('nmcli'):
-            conn = _active_nm_connection()
-            if conn:
-                proc = subprocess.run(
-                    ['nmcli', '-f', 'IP4.DNS,IP6.DNS', 'connection', 'show', conn],
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                    check=False,
-                )
-                return {'platform': 'linux', 'tool': 'nmcli', 'connection': conn, 'raw': proc.stdout.strip()}
-    return {'platform': sys_name, 'tool': 'unknown', 'raw': 'Manuelle Prüfung in den Netzwerkeinstellungen.'}
-
-
-def apply_dns(choice: str = 'adguard-public', primary: str = '', secondary: str = '') -> dict:
-    """Actually apply the selected DNS profile to the active OS network adapter."""
-    sys_name = platform.system().lower()
-    plan = dns_plan(sys_name if sys_name in ('linux', 'windows', 'darwin') else 'linux', choice, 'dns', primary, secondary)
-    if choice in ('keep', 'skip'):
-        return {'applied': False, 'message': 'Bestehender DNS wurde unverändert beibehalten.', 'plan': plan}
-
-    ipv4_servers = [s for s in plan['servers'] if ':' not in s]
-    if not ipv4_servers:
-        raise ValueError('Keine gültige IPv4-DNS-Adresse für die Systemkonfiguration.')
-
-    if sys_name == 'linux':
-        conn = _active_nm_connection()
-        if not conn:
-            raise RuntimeError('Keine aktive NetworkManager-Verbindung (LAN/WLAN) gefunden.')
-        dns_str = ' '.join(ipv4_servers)
-        mod = _run_elevated(['nmcli', 'connection', 'modify', conn, 'ipv4.dns', dns_str, 'ipv4.ignore-auto-dns', 'yes'])
-        if mod.returncode != 0:
-            raise RuntimeError(mod.stderr.strip() or mod.stdout.strip() or 'nmcli modify fehlgeschlagen')
-        up = _run_elevated(['nmcli', 'connection', 'up', conn])
-        if up.returncode != 0:
-            raise RuntimeError(up.stderr.strip() or up.stdout.strip() or 'nmcli up fehlgeschlagen')
-        return {
-            'applied': True,
-            'connection': conn,
-            'servers': ipv4_servers,
-            'message': f'DNS auf {conn} erfolgreich auf {", ".join(ipv4_servers)} umgestellt.',
-            'observed': current_dns_summary(),
-        }
-
-    raise RuntimeError(f'Automatische DNS-Umstellung wird auf {sys_name} noch nicht direkt ausgeführt; nutze den angezeigten Plan.')
-
-
-def reset_dns() -> dict:
-    """Restore automatic DHCP DNS on the active network adapter."""
-    sys_name = platform.system().lower()
-    if sys_name == 'linux':
-        conn = _active_nm_connection()
-        if not conn:
-            raise RuntimeError('Keine aktive NetworkManager-Verbindung gefunden.')
-        mod = _run_elevated(['nmcli', 'connection', 'modify', conn, 'ipv4.dns', '', 'ipv4.ignore-auto-dns', 'no'])
-        if mod.returncode != 0:
-            raise RuntimeError(mod.stderr.strip() or mod.stdout.strip() or 'nmcli reset fehlgeschlagen')
-        up = _run_elevated(['nmcli', 'connection', 'up', conn])
-        if up.returncode != 0:
-            raise RuntimeError(up.stderr.strip() or up.stdout.strip() or 'nmcli up fehlgeschlagen')
-        return {
-            'reset': True,
-            'connection': conn,
-            'message': f'DNS auf {conn} wieder auf Standard (DHCP) zurückgesetzt.',
-            'observed': current_dns_summary(),
-        }
-    raise RuntimeError(f'Automatisches Zurücksetzen wird auf {sys_name} nicht direkt ausgeführt.')
-
+from shield_setup import dns_plan
 
 HOSTS_BEGIN = '# BEGIN SCHROEDINGER TELEMETRY BLOCK'
 HOSTS_END = '# END SCHROEDINGER TELEMETRY BLOCK'
@@ -128,8 +24,184 @@ BROKER_TELEMETRY_DOMAINS = (
 )
 
 
+def _sys() -> str:
+    return platform.system().lower()
+
+
 def _hosts_path() -> str:
-    return r'C:\Windows\System32\drivers\etc\hosts' if platform.system().lower() == 'windows' else '/etc/hosts'
+    return r'C:\Windows\System32\drivers\etc\hosts' if _sys() == 'windows' else '/etc/hosts'
+
+
+def _active_nm_connection() -> str | None:
+    if not shutil.which('nmcli'):
+        return None
+    proc = subprocess.run(
+        ['nmcli', '-t', '-f', 'NAME,TYPE,DEVICE', 'connection', 'show', '--active'],
+        capture_output=True, text=True, timeout=10, check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    for line in proc.stdout.splitlines():
+        parts = line.split(':')
+        if len(parts) >= 3 and parts[1] in ('802-3-ethernet', '802-11-wireless', 'ethernet', 'wifi'):
+            return parts[0]
+    return None
+
+
+def _active_windows_interface() -> str | None:
+    proc = subprocess.run(
+        ['netsh', 'interface', 'show', 'interface'],
+        capture_output=True, text=True, timeout=10, check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    for line in proc.stdout.splitlines():
+        low = line.lower()
+        if ('connected' in low or 'verbunden' in low) and ('dedicated' in low or 'dediziert' in low):
+            return line.strip().split(None, 3)[-1]
+    return None
+
+
+def _active_macos_services() -> list[str]:
+    proc = subprocess.run(
+        ['networksetup', '-listallnetworkservices'],
+        capture_output=True, text=True, timeout=10, check=False,
+    )
+    if proc.returncode != 0:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines()[1:] if line.strip() and not line.strip().startswith('*')]
+
+
+def _run_elevated(cmd: list[str]) -> subprocess.CompletedProcess:
+    sys_name = _sys()
+    if sys_name == 'linux':
+        if hasattr(os, 'geteuid') and os.geteuid() == 0:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+        if shutil.which('pkexec'):
+            return subprocess.run(['pkexec', *cmd], capture_output=True, text=True, timeout=120, check=False)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+    if sys_name == 'darwin':
+        if hasattr(os, 'geteuid') and os.geteuid() == 0:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+        quoted = ' '.join("'" + arg.replace("'", "'\\''") + "'" for arg in cmd)
+        return subprocess.run(
+            ['osascript', '-e', f'do shell script "{quoted}" with administrator privileges'],
+            capture_output=True, text=True, timeout=120, check=False,
+        )
+    if sys_name == 'windows':
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+        if proc.returncode == 0:
+            return proc
+        ps_cmd = ' '.join('"' + a.replace('"', '`"') + '"' for a in cmd[1:])
+        return subprocess.run(
+            ['powershell', '-NoProfile', '-Command', f'Start-Process -FilePath "{cmd[0]}" -ArgumentList \'{ps_cmd}\' -Verb RunAs -Wait'],
+            capture_output=True, text=True, timeout=120, check=False,
+        )
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+
+
+def current_dns_summary() -> dict:
+    """Read actual current system DNS configuration across Linux, Windows, and macOS."""
+    sys_name = _sys()
+    if sys_name == 'linux':
+        if shutil.which('resolvectl'):
+            proc = subprocess.run(['resolvectl', 'dns'], capture_output=True, text=True, timeout=10, check=False)
+            if proc.returncode == 0 and proc.stdout.strip():
+                return {'platform': 'linux', 'tool': 'resolvectl', 'raw': proc.stdout.strip()}
+        if shutil.which('nmcli'):
+            conn = _active_nm_connection()
+            if conn:
+                proc = subprocess.run(
+                    ['nmcli', '-f', 'IP4.DNS,IP6.DNS', 'connection', 'show', conn],
+                    capture_output=True, text=True, timeout=10, check=False,
+                )
+                return {'platform': 'linux', 'tool': 'nmcli', 'connection': conn, 'raw': proc.stdout.strip()}
+    elif sys_name == 'windows':
+        proc = subprocess.run(['netsh', 'interface', 'ip', 'show', 'dns'], capture_output=True, text=True, timeout=10, check=False)
+        return {'platform': 'windows', 'tool': 'netsh', 'raw': proc.stdout.strip()}
+    elif sys_name == 'darwin':
+        proc = subprocess.run(['scutil', '--dns'], capture_output=True, text=True, timeout=10, check=False)
+        return {'platform': 'macos', 'tool': 'scutil', 'raw': '\n'.join(proc.stdout.splitlines()[:25])}
+    return {'platform': sys_name, 'tool': 'unknown', 'raw': 'Manuelle Prüfung in den Netzwerkeinstellungen.'}
+
+
+def apply_dns(choice: str = 'adguard-public', primary: str = '', secondary: str = '') -> dict:
+    """Actually apply the selected DNS profile on Linux, Windows, or macOS."""
+    sys_name = _sys()
+    plan_plat = 'macos' if sys_name == 'darwin' else (sys_name if sys_name in ('linux', 'windows') else 'linux')
+    plan = dns_plan(plan_plat, choice, 'dns', primary, secondary)
+    if choice in ('keep', 'skip'):
+        return {'applied': False, 'message': 'Bestehender DNS wurde unverändert beibehalten.', 'plan': plan}
+
+    ipv4_servers = [s for s in plan['servers'] if ':' not in s]
+    if not ipv4_servers:
+        raise ValueError('Keine gültige IPv4-DNS-Adresse für die Systemkonfiguration.')
+
+    if sys_name == 'linux':
+        conn = _active_nm_connection()
+        if not conn:
+            raise RuntimeError('Keine aktive NetworkManager-Verbindung (LAN/WLAN) gefunden.')
+        mod = _run_elevated(['nmcli', 'connection', 'modify', conn, 'ipv4.dns', ' '.join(ipv4_servers), 'ipv4.ignore-auto-dns', 'yes'])
+        if mod.returncode != 0:
+            raise RuntimeError(mod.stderr.strip() or mod.stdout.strip() or 'nmcli modify fehlgeschlagen')
+        up = _run_elevated(['nmcli', 'connection', 'up', conn])
+        if up.returncode != 0:
+            raise RuntimeError(up.stderr.strip() or up.stdout.strip() or 'nmcli up fehlgeschlagen')
+        return {'applied': True, 'connection': conn, 'servers': ipv4_servers, 'message': f'DNS auf {conn} umgestellt.'}
+
+    if sys_name == 'windows':
+        iface = _active_windows_interface()
+        if not iface:
+            raise RuntimeError('Kein aktiver Windows-Netzwerkadapter gefunden.')
+        r1 = _run_elevated(['netsh', 'interface', 'ipv4', 'set', 'dnsservers', f'name={iface}', 'static', ipv4_servers[0], 'primary'])
+        if r1.returncode != 0:
+            raise RuntimeError(r1.stderr.strip() or r1.stdout.strip() or 'netsh set dns fehlgeschlagen')
+        if len(ipv4_servers) > 1:
+            _run_elevated(['netsh', 'interface', 'ipv4', 'add', 'dnsservers', f'name={iface}', ipv4_servers[1], 'index=2'])
+        return {'applied': True, 'connection': iface, 'servers': ipv4_servers, 'message': f'DNS auf {iface} umgestellt.'}
+
+    if sys_name == 'darwin':
+        services = _active_macos_services()
+        if not services:
+            raise RuntimeError('Kein aktiver macOS-Netzwerkdienst gefunden.')
+        for svc in services:
+            res = _run_elevated(['networksetup', '-setdnsservers', svc, *ipv4_servers])
+            if res.returncode != 0:
+                raise RuntimeError(res.stderr.strip() or res.stdout.strip() or f'networksetup fehlgeschlagen für {svc}')
+        return {'applied': True, 'services': services, 'servers': ipv4_servers, 'message': 'macOS DNS umgestellt.'}
+
+    raise RuntimeError(f'Automatische DNS-Umstellung auf {sys_name} nicht verfügbar.')
+
+
+def reset_dns() -> dict:
+    """Restore automatic DHCP DNS on Linux, Windows, or macOS."""
+    sys_name = _sys()
+    if sys_name == 'linux':
+        conn = _active_nm_connection()
+        if not conn:
+            raise RuntimeError('Keine aktive NetworkManager-Verbindung gefunden.')
+        mod = _run_elevated(['nmcli', 'connection', 'modify', conn, 'ipv4.dns', '', 'ipv4.ignore-auto-dns', 'no'])
+        if mod.returncode != 0:
+            raise RuntimeError(mod.stderr.strip() or mod.stdout.strip() or 'nmcli reset fehlgeschlagen')
+        _run_elevated(['nmcli', 'connection', 'up', conn])
+        return {'reset': True, 'connection': conn, 'message': f'DNS auf {conn} wieder auf DHCP zurückgesetzt.'}
+
+    if sys_name == 'windows':
+        iface = _active_windows_interface()
+        if not iface:
+            raise RuntimeError('Kein aktiver Windows-Netzwerkadapter gefunden.')
+        res = _run_elevated(['netsh', 'interface', 'ipv4', 'set', 'dnsservers', f'name={iface}', 'dhcp'])
+        if res.returncode != 0:
+            raise RuntimeError(res.stderr.strip() or res.stdout.strip() or 'netsh reset fehlgeschlagen')
+        return {'reset': True, 'connection': iface, 'message': f'DNS auf {iface} auf DHCP zurückgesetzt.'}
+
+    if sys_name == 'darwin':
+        services = _active_macos_services()
+        for svc in services:
+            _run_elevated(['networksetup', '-setdnsservers', svc, 'Empty'])
+        return {'reset': True, 'services': services, 'message': 'macOS DNS auf DHCP zurückgesetzt.'}
+
+    raise RuntimeError(f'Zurücksetzen auf {sys_name} nicht verfügbar.')
 
 
 def telemetry_status() -> dict:
@@ -159,9 +231,39 @@ def _strip_block(text: str) -> str:
     return '\n'.join(out).rstrip() + '\n'
 
 
+def _write_hosts(new_text: str) -> None:
+    path = _hosts_path()
+    sys_name = _sys()
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', delete=False) as tmp:
+        tmp.write(new_text)
+        tmp_path = tmp.name
+    try:
+        if sys_name in ('linux', 'darwin'):
+            proc = _run_elevated(['install', '-m', '644', tmp_path, path])
+            if proc.returncode != 0:
+                raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or 'Hosts-Aktualisierung fehlgeschlagen')
+            if sys_name == 'darwin':
+                _run_elevated(['dscacheutil', '-flushcache'])
+        elif sys_name == 'windows':
+            try:
+                with open(path, 'w', encoding='utf-8') as fh:
+                    fh.write(new_text)
+            except PermissionError:
+                proc = _run_elevated(['cmd', '/c', 'copy', '/Y', tmp_path, path])
+                if proc.returncode != 0:
+                    raise RuntimeError('Hosts-Aktualisierung unter Windows erfordert Administrator-Rechte.')
+            subprocess.run(['ipconfig', '/flushdns'], capture_output=True, check=False)
+        else:
+            raise RuntimeError(f'Hosts-Schreiben auf {sys_name} nicht unterstützt.')
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
 def apply_telemetry_block() -> dict:
     """Sinkhole known data-broker & tracker telemetry domains in the system hosts file."""
-    import tempfile
     path = _hosts_path()
     with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         base = _strip_block(fh.read())
@@ -170,44 +272,14 @@ def apply_telemetry_block() -> dict:
         block_lines.append(f'0.0.0.0 {dom}')
         block_lines.append(f':: {dom}')
     block_lines.append(HOSTS_END)
-    new_text = base + '\n' + '\n'.join(block_lines) + '\n'
-    with tempfile.NamedTemporaryFile('w', encoding='utf-8', delete=False) as tmp:
-        tmp.write(new_text)
-        tmp_path = tmp.name
-    try:
-        if platform.system().lower() == 'linux':
-            proc = _run_elevated(['install', '-m', '644', tmp_path, path])
-            if proc.returncode != 0:
-                raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or 'Hosts-Aktualisierung fehlgeschlagen')
-        else:
-            raise RuntimeError('Direktes Schreiben in hosts wird auf diesem System nicht automatisch ausgeführt.')
-    finally:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
+    _write_hosts(base + '\n' + '\n'.join(block_lines) + '\n')
     return {'active': True, 'domains_blocked': len(BROKER_TELEMETRY_DOMAINS), 'hosts_path': path}
 
 
 def reset_telemetry_block() -> dict:
     """Remove only the SCHRÖDINGER telemetry block from the system hosts file."""
-    import tempfile
     path = _hosts_path()
     with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         new_text = _strip_block(fh.read())
-    with tempfile.NamedTemporaryFile('w', encoding='utf-8', delete=False) as tmp:
-        tmp.write(new_text)
-        tmp_path = tmp.name
-    try:
-        if platform.system().lower() == 'linux':
-            proc = _run_elevated(['install', '-m', '644', tmp_path, path])
-            if proc.returncode != 0:
-                raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or 'Hosts-Zurücksetzen fehlgeschlagen')
-        else:
-            raise RuntimeError('Direktes Zurücksetzen wird auf diesem System nicht automatisch ausgeführt.')
-    finally:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
+    _write_hosts(new_text)
     return {'active': False, 'hosts_path': path}

@@ -44,6 +44,7 @@ def _autodetect_smtp_host(domain: str) -> str:
     import subprocess
 
     candidates: list[str] = []
+    mx_hosts: list[str] = []
     if shutil.which('dig'):
         try:
             mx_out = subprocess.check_output(
@@ -52,31 +53,43 @@ def _autodetect_smtp_host(domain: str) -> str:
             for line in mx_out.splitlines():
                 parts = line.split()
                 if len(parts) == 2:
-                    mx_host = parts[1].rstrip('.').lower()
-                    if 'google.com' in mx_host or 'googlemail.com' in mx_host:
-                        candidates.append('smtp.gmail.com')
-                    elif 'outlook.com' in mx_host:
-                        candidates.append('smtp.office365.com')
-                    elif 'hostinger.com' in mx_host:
-                        candidates.append('smtp.hostinger.com')
-                    elif 'ionos.' in mx_host or 'kundenserver.de' in mx_host:
-                        candidates.append('smtp.ionos.de')
-                    elif 'strato.' in mx_host or 'rzone.de' in mx_host:
-                        candidates.append('smtp.strato.de')
-                    elif 'your-server.de' in mx_host:
-                        candidates.append('mail.your-server.de')
-                    elif 'ovh.net' in mx_host:
-                        candidates.append('ssl0.ovh.net')
-                    elif 'zoho.eu' in mx_host:
-                        candidates.append('smtp.zoho.eu')
-                    elif 'zoho.com' in mx_host:
-                        candidates.append('smtp.zoho.com')
-                    elif 'fastmail.com' in mx_host:
-                        candidates.append('smtp.fastmail.com')
-                    elif mx_host:
-                        candidates.append(mx_host)
+                    mx_hosts.append(parts[1].rstrip('.').lower())
         except Exception:
             pass
+    elif shutil.which('nslookup'):
+        try:
+            mx_out = subprocess.check_output(
+                ['nslookup', '-type=MX', domain], stderr=subprocess.DEVNULL, text=True, timeout=4
+            )
+            for line in mx_out.splitlines():
+                if 'mail exchanger' in line.lower():
+                    mx_hosts.append(line.split('=')[-1].strip().rstrip('.').lower())
+        except Exception:
+            pass
+
+    for mx_host in mx_hosts:
+        if 'google.com' in mx_host or 'googlemail.com' in mx_host:
+            candidates.append('smtp.gmail.com')
+        elif 'outlook.com' in mx_host:
+            candidates.append('smtp.office365.com')
+        elif 'hostinger.com' in mx_host:
+            candidates.append('smtp.hostinger.com')
+        elif 'ionos.' in mx_host or 'kundenserver.de' in mx_host:
+            candidates.append('smtp.ionos.de')
+        elif 'strato.' in mx_host or 'rzone.de' in mx_host:
+            candidates.append('smtp.strato.de')
+        elif 'your-server.de' in mx_host:
+            candidates.append('mail.your-server.de')
+        elif 'ovh.net' in mx_host:
+            candidates.append('ssl0.ovh.net')
+        elif 'zoho.eu' in mx_host:
+            candidates.append('smtp.zoho.eu')
+        elif 'zoho.com' in mx_host:
+            candidates.append('smtp.zoho.com')
+        elif 'fastmail.com' in mx_host:
+            candidates.append('smtp.fastmail.com')
+        elif mx_host:
+            candidates.append(mx_host)
 
     candidates.extend([f'smtp.{domain}', f'mail.{domain}'])
     for host in dict.fromkeys(candidates):

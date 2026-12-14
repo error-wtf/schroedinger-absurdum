@@ -11,6 +11,11 @@ def sample(seed_dir, data_dir):
     return '\n\n'.join(f"{row['persona']}\n{row['query']}" for row in records)
 
 
+def obfuscate_real(count=4):
+    import real_obfuscation
+    return json.dumps(real_obfuscation.run_real_obfuscation(count=count, delay_seconds=0.3), indent=2, ensure_ascii=False)
+
+
 def benchmark():
     result = privacy_lab.run(42, 1000)
     return json.dumps(result, indent=2, ensure_ascii=False)
