@@ -36,6 +36,7 @@ def _app_html(token: str) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SCHRÖDINGER ABSURDUM — WHO ARE YOU?</title>
+<link rel="icon" type="image/png" href="/assets/who-are-you.png">
 <style>
   :root {{
     --bg: #0f1411;
