@@ -34,7 +34,8 @@ class AutopilotRunner:
         dns_primary: str = '',
         launch_browser: bool = False,
         real_obfuscation_enabled: bool = True,
-        auto_draft_limit: int = 200,
+        include_international: bool = False,
+        auto_draft_limit: int = 500,
         auto_send: bool = False,
         auto_imap: bool = False,
         smtp_password: str = '',
@@ -74,8 +75,12 @@ class AutopilotRunner:
                 'browser': browser_info,
             }
 
-            # 3. ERASURE (auto-create all EU recipients + drafts)
-            auto_eu = center.auto_populate_eu_recipients(limit=auto_draft_limit)
+            # 3. ERASURE (auto-create all EU + optional international recipients & drafts)
+            auto_eu = center.auto_populate_eu_recipients(
+                limit=auto_draft_limit,
+                include_forms=True,
+                include_international=include_international,
+            )
             status_before = center.get_status()
             erasure_res: dict = {
                 'ok': True,
@@ -88,12 +93,12 @@ class AutopilotRunner:
                 erasure_res['drafts_created'] += len(made)
                 pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
                 if auto_send and pw:
-                    send_out = center.send_approved_drafts(limit=20, password=pw)
+                    send_out = center.send_approved_drafts(limit=50, password=pw)
                     erasure_res['sent'] = len(send_out.get('sent', []))
             report['pillars']['erasure'] = erasure_res
 
             # 4. ENFORCEMENT
-            enf_res: dict = {'ok': True, 'imap_replies': 0, 'reminders_created': 0}
+            enf_res: dict = {'ok': True, 'imap_replies': 0, 'reminders_created': 0, 'escalations_created': 0}
             pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
             if auto_imap and pw and status_before.get('you'):
                 imap_out = center.check_mailbox_readonly(password=pw)
@@ -101,6 +106,8 @@ class AutopilotRunner:
             if status_before.get('you'):
                 rem_out = center.create_reminder_drafts()
                 enf_res['reminders_created'] = len(rem_out.get('reminders', []))
+                esc_out = center.escalate_overdue_and_refused()
+                enf_res['escalations_created'] = len(esc_out)
             status_after = center.get_status()
             enf_res['total_cases'] = status_after.get('requests', 0)
             enf_res['overdue_count'] = status_after.get('overdue_count', 0)

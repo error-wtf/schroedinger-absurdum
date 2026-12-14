@@ -14,6 +14,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import data_rights as gdpr_templates
 from data_rights_core import (
+    addresses,
     browser as isolated_browser,
     clock,
     errors,
@@ -295,8 +296,13 @@ def prepare_broker_drafts(limit: int = 20, match: str = '', *, forms: bool = Fal
         return [dict(item) for item in made]
 
 
-def auto_populate_eu_recipients(limit: int = 100) -> list[dict]:
-    """Automatically create draft cases for all verified EU data brokers (using placeholders until profile is set)."""
+def auto_populate_eu_recipients(
+    limit: int = 500,
+    *,
+    include_forms: bool = True,
+    include_international: bool = False,
+) -> list[dict]:
+    """Automatically create draft/form cases for all verified EU (and optionally international) data brokers."""
     with storage.one_at_a_time():
         state = storage.load()
         _ensure_brokers_loaded(state)
@@ -308,33 +314,85 @@ def auto_populate_eu_recipients(limit: int = 100) -> list[dict]:
         for key, broker in sorted(brokers.items(), key=lambda item: item[1].get('name', '').lower()):
             if len(made) >= limit:
                 break
-            if key in existing or broker.get('same_as') or not broker.get('email'):
+            if key in existing or broker.get('same_as'):
                 continue
-            if _gdpr_applicability(key, broker) != 'eu_verified':
+            has_email = bool(broker.get('email'))
+            has_form = bool(addresses.form_url(broker))
+            if not has_email and not (include_forms and has_form):
                 continue
+            scope = _gdpr_applicability(key, broker)
+            if not include_international and scope != 'eu_verified':
+                continue
+            forms = not has_email
+            target_law = law if scope == 'eu_verified' else ('ccpa' if key.startswith(('ca-', 'or-', 'tx-')) else law)
             ref = records.new_ref()
-            subject, body = tracker.write_letter(profile, broker, key, law, ref, False, False)
+            subject, body = tracker.write_letter(profile, broker, key, target_law, ref, forms, False)
             req = {
                 'ref': ref,
                 'broker': key,
-                'law': law,
+                'law': target_law,
                 'action': 'loeschung',
-                'state': 'draft',
+                'state': 'form' if forms else 'draft',
                 'subject': subject,
                 'body': body,
                 'sent_at': 0,
                 'due_at': 0,
                 'answers': [],
-                'draft': outbound.write_draft(profile, broker['email'], subject, body, ref, 'request'),
             }
-            records.log(req, 'EU-Empfänger automatisch angelegt.')
+            if forms:
+                req['via'] = 'form'
+            else:
+                req['draft'] = outbound.write_draft(profile, broker['email'], subject, body, ref, 'request')
+            records.log(req, 'Empfänger automatisch für vollständige Löschung angelegt.')
             state['requests'][ref] = req
             made.append(dict(req))
         if made:
             if state.get('profile'):
                 pages.write_send_page(state)
+                if any(r.get('via') == 'form' for r in made):
+                    pages.write_forms_page(state)
             storage.save(state)
         return made
+
+
+def escalate_overdue_and_refused() -> list[dict]:
+    """Create formal Art. 77 DSGVO supervisory authority complaints for refused or overdue cases."""
+    now = clock.now()
+    created: list[dict] = []
+    with storage.one_at_a_time():
+        state = storage.load()
+        brokers = state.get('brokers', {})
+        requests = state.get('requests', {})
+        already_escalated = {r.get('escalated_from') for r in requests.values() if r.get('escalated_from')}
+        targets = [
+            (ref, req)
+            for ref, req in requests.items()
+            if ref not in already_escalated
+            and (
+                req.get('state') in ('refused', 'wants_id')
+                or (req.get('state') in ('sent', 'received') and req.get('due_at', 0) and req['due_at'] < now)
+            )
+        ]
+    for ref, req in targets:
+        broker_name = brokers.get(req.get('broker', ''), {}).get('name', req.get('broker', ''))
+        note = f'Eskalation zu Fall {ref} ({broker_name}), Status: {req.get("state")}'
+        esc = prepare_gdpr_case('beschwerde', f'Aufsichtsbehörde gegen {broker_name}', '', note=note)
+        with storage.one_at_a_time():
+            st = storage.load()
+            if esc['ref'] in st.get('requests', {}):
+                st['requests'][esc['ref']]['escalated_from'] = ref
+                storage.save(st)
+        created.append(esc)
+    return created
+
+
+def send_page_path() -> Path:
+    """Ensure local mailto send page exists and return its path."""
+    with storage.one_at_a_time():
+        state = storage.load()
+        if not state.get('profile'):
+            raise errors.Oops('Bitte zuerst Name und E-Mail speichern, damit die Sendeseite erzeugt werden kann.')
+        return Path(pages.write_send_page(state))
 
 
 def mark_case_sent(refs: list[str]) -> list[str]:

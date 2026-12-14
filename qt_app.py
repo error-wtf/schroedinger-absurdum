@@ -167,7 +167,8 @@ class AutopilotWorker(QThread):
                 dns_choice=self.params.get('dns_choice', 'adguard-public'),
                 dns_primary=self.params.get('dns_primary', ''),
                 launch_browser=False,
-                auto_draft_limit=200,
+                include_international=bool(self.params.get('include_international')),
+                auto_draft_limit=500,
                 auto_send=bool(self.params.get('auto_send')),
                 auto_imap=bool(self.params.get('auto_imap')),
                 smtp_password=self.params.get('password', ''),
@@ -336,11 +337,12 @@ class MainWindow(QMainWindow):
         self.auto_dns.addItem('AdGuard Family Protection', 'adguard-family')
         l2.addWidget(self.auto_dns)
         self.chk_apply_dns = QCheckBox('System-DNS jetzt direkt umstellen (fragt OS-Passwort)')
+        self.chk_international = QCheckBox('Maximale Löschung: Auch internationale Datenbroker einbeziehen')
         self.chk_send = QCheckBox('Erstellte Entwürfe automatisch per SMTP senden')
         self.chk_imap = QCheckBox('Broker-Antworten per Read-Only IMAP prüfen')
         self.chk_bg = QCheckBox('Hintergrund-Autopilot aktiv halten (Fristen & Erinnerungen)')
         self.chk_bg.setChecked(True)
-        for cb in (self.chk_apply_dns, self.chk_send, self.chk_imap, self.chk_bg):
+        for cb in (self.chk_apply_dns, self.chk_international, self.chk_send, self.chk_imap, self.chk_bg):
             l2.addWidget(cb)
         l2.addStretch()
         cols.addWidget(c2)
@@ -474,19 +476,26 @@ class MainWindow(QMainWindow):
         b_ver.clicked.connect(self.verify_selected)
         b_rem = QPushButton('Erinnerungen prüfen')
         b_rem.clicked.connect(self.create_reminders)
+        b_esc = QPushButton('Eskalation (Art. 77 Beschwerde)')
+        b_esc.clicked.connect(self.escalate_cases)
         b_zip = QPushButton('Nachweis-ZIP exportieren')
         b_zip.clicked.connect(self.export_zip)
-        for b in (b_sent, b_ver, b_rem, b_zip):
+        for b in (b_sent, b_ver, b_rem, b_esc, b_zip):
             actions.addWidget(b)
         lay.addLayout(actions)
         self.pages.addWidget(page)
 
     def _refresh_all(self):
         if not center.list_cases():
-            center.auto_populate_eu_recipients(limit=100)
+            center.auto_populate_eu_recipients(limit=500, include_forms=True)
         self.auto_log.setPlainText(json.dumps(center.get_status(), indent=2, ensure_ascii=False))
         self.load_persona_sample()
         self.refresh_cases()
+
+    def escalate_cases(self):
+        created = center.escalate_overdue_and_refused()
+        self.refresh_cases()
+        QMessageBox.information(self, 'Art. 77 Eskalation', f'Beschwerde-Entwürfe erstellt: {len(created)}')
 
     def run_real_obfuscation(self):
         self.persona_box.setPlainText('Sende reale Obfuscation-Anfragen über Personas...')
@@ -508,6 +517,7 @@ class MainWindow(QMainWindow):
             'password': self.auto_pass.text(),
             'dns_choice': self.auto_dns.currentData(),
             'apply_dns': self.chk_apply_dns.isChecked(),
+            'include_international': self.chk_international.isChecked(),
             'auto_send': self.chk_send.isChecked(),
             'auto_imap': self.chk_imap.isChecked(),
             'background': self.chk_bg.isChecked(),
