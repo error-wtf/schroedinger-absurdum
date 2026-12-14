@@ -91,6 +91,39 @@ class DataRightsIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(privacy_lab.dilution_share(600_000_000, 600_000_000), 0.5)
         self.assertAlmostEqual(privacy_lab.dilution_share(1, 9), 0.1)
 
+    def test_modern_web_ui_api_and_token_auth(self):
+        from http.server import ThreadingHTTPServer
+        import threading
+        import urllib.error
+        import urllib.request
+        import ui_web
+
+        token = 'test-session-token'
+        server = ThreadingHTTPServer(('127.0.0.1', 0), ui_web.make_handler(token))
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f'http://127.0.0.1:{port}/api/status')
+            self.assertEqual(ctx.exception.code, 403)
+
+            req = urllib.request.Request(
+                f'http://127.0.0.1:{port}/api/status',
+                headers={'X-Schroedinger-Token': token},
+            )
+            with urllib.request.urlopen(req) as resp:
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode('utf-8'))
+                self.assertIn('brokers_known', data)
+
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}/assets/who-are-you.png') as img:
+                self.assertEqual(img.status, 200)
+                self.assertTrue(len(img.read()) > 1000)
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 if __name__ == '__main__':
     unittest.main()

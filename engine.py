@@ -223,10 +223,10 @@ def main():
 
         runtime_main(sys.argv[2:])
         return
-    if sys.argv[1:] == ['gui']:
-        from desktop import main as gui_main
+    if sys.argv[1:2] == ['gui']:
+        from ui_web import main as gui_main
 
-        gui_main()
+        gui_main(sys.argv[2:])
         return
     if sys.argv[1:2] == ['benchmark']:
         from benchmark import main as benchmark_main
