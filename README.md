@@ -4,6 +4,8 @@
 
 ![WHO ARE YOU?](assets/who-are-you.png)
 
+[![WHO ARE YOU? — Video](https://img.youtube.com/vi/gy-tX4wWs5I/hqdefault.jpg)](https://www.youtube.com/watch?v=gy-tX4wWs5I)
+
 **PREVENT WHAT YOU CAN. OBFUSCATE WHAT REMAINS. ERASE WHAT WAS COLLECTED. ENFORCE YOUR RIGHTS.**  
 You are not a product. You are not a dataset.
 
