@@ -144,6 +144,24 @@ class DataRightsIntegrationTests(unittest.TestCase):
         self.assertTrue(pillars['erasure']['ok'])
         self.assertTrue(pillars['enforcement']['ok'])
 
+    def test_german_reply_classification(self):
+        center.configure_profile(name='Max Mustermann', email='max@example.org', place='eu')
+        req1 = center.prepare_gdpr_case('loeschung', 'Deutscher Broker 1', 'dsb@example.de')
+        center.mark_case_sent([req1['ref']])
+        res1 = center.classify_untrusted_reply(req1['ref'], 'Ihre personenbezogenen Daten wurden gelöscht.')
+        self.assertEqual(res1['kind'], 'done')
+
+        req2 = center.prepare_gdpr_case('loeschung', 'Deutscher Broker 2', 'dsb2@example.de')
+        center.mark_case_sent([req2['ref']])
+        res2 = center.classify_untrusted_reply(req2['ref'], 'Wir haben keine Daten über Sie gespeichert.')
+        self.assertEqual(res2['kind'], 'no_record')
+
+        req3 = center.prepare_gdpr_case('loeschung', 'Deutscher Broker 3', 'dsb3@example.de')
+        center.mark_case_sent([req3['ref']])
+        res3 = center.classify_untrusted_reply(req3['ref'], 'Bitte senden Sie eine Ausweiskopie.')
+        self.assertEqual(res3['kind'], 'wants_id')
+        self.assertIsNotNone(res3.get('answer'))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -42,9 +42,21 @@ REPLY_RULES = [
     # phrase, which is checked first and would close a reply that refuses or asks for details beside it. What was looked for must follow the verb ("we have not found your request" is about the
     # letter), and a sentence that says the search goes on ("yet", "so far", "the search continues") closes nothing. The
     # look ahead stops after 200 characters, so a long reply with no full stops costs no more than it did.
+    # What a broker's reply usually means. Checked in this order; the first match wins.
     ('no_record', r'\b(?:(?:have|has) not (?:found|located|identified|been able to (?:find|locate|identify))|(?:were|was|are|is) not able to (?:find|locate|identify)|(?:did|could) not identify)'
                   r' (?:any |a |your )?(?:personal |matching )?(?:records?|information|data|details|match(?:es)?|profiles?|listings?|entries)\b'
                   r'(?![^.!?;]{0,200}\b(?:yet|so far|still|continu\w*|ongoing|further|more time|remain\w*|at this (?:stage|time|point))\b)'),
+    # German & Italian GDPR reply patterns
+    ('bounced', r'\b(?:unzustellbar|empfänger (?:unbekannt|nicht gefunden)|postfach voll|nicht zugestellt|indirizzo inesistente|casella piena)\b'),
+    ('done', r'\b(?:daten|einträge|angaben|profil)\b[^.!?]{0,80}\b(?:wurden|sind|werden hiermit|haben wir)\b[^.!?]{0,40}\b(?:gelöscht|entfernt|gesperrt|ausgetragen)\b'
+             r'|\b(?:löschung|entfernung|austragung)\b[^.!?]{0,40}\b(?:abgeschlossen|durchgeführt|erfolgt|bestätigt)\b'
+             r'|\b(?:dati personali|suoi dati)\b[^.!?]{0,60}\b(?:cancellati|rimossi|eliminati)\b'),
+    ('no_record', r'\b(?:keine|nicht)\b[^.!?]{0,60}\b(?:personenbezogenen )?(?:daten|einträge|datensätze|informationen)\b[^.!?]{0,60}\b(?:gespeichert|vorhanden|gefunden|hinterlegt|vorliegen)\b'
+                  r'|\b(?:non disponiamo|nessun dato|non risultano dati)\b[^.!?]{0,60}\b(?:suo|suoi|personali|archivi)\b'),
+    ('wants_id', r'\b(?:ausweiskopie|kopie (?:des|ihres) (?:personal)?ausweises|reisepass|identitätsnachweis|lichtbildausweis|documento d[\'’]?identità|copia del documento)\b'),
+    ('use_form', r'\b(?:online-?formular|web-?formular|datenschutz-?portal|datenschutzformular|modulo online|portale privacy)\b'),
+    ('refused', r'\b(?:abgelehnt|lehnen (?:wir )?ab|können (?:wir )?(?:ihrem antrag )?nicht (?:nachkommen|entsprechen)|rifiutata|non possiamo accogliere)\b'),
+    ('received', r'\b(?:eingangsbestätigung|anfrage (?:ist )?eingegangen|vielen dank für ihre (?:anfrage|nachricht)|wird (?:derzeit )?bearbeitet|bearbeitungsnummer|ticketnummer|richiesta ricevuta|presa in carico)\b'),
 ]
 
 MEANING = {

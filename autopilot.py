@@ -75,34 +75,10 @@ class AutopilotRunner:
                 'browser': browser_info,
             }
 
-            # 3. ERASURE (auto-create all EU + optional international recipients & drafts)
-            auto_eu = center.auto_populate_eu_recipients(
-                limit=auto_draft_limit,
-                include_forms=True,
-                include_international=include_international,
-            )
+            # 3. ENFORCEMENT PREP (Read IMAP replies, reminders & escalations FIRST so follow-ups send immediately)
             status_before = center.get_status()
-            erasure_res: dict = {
-                'ok': True,
-                'profile_configured': bool(status_before.get('you')),
-                'drafts_created': len(auto_eu),
-                'sent': 0,
-            }
-            if status_before.get('you'):
-                made = center.prepare_broker_drafts(limit=max(1, min(int(auto_draft_limit), 500)))
-                erasure_res['drafts_created'] += len(made)
-                pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
-                if auto_send and pw:
-                    try:
-                        send_out = center.send_approved_drafts(limit=50, password=pw)
-                        erasure_res['sent'] = len(send_out.get('sent', []))
-                    except Exception as exc:
-                        erasure_res['send_notice'] = str(exc)
-            report['pillars']['erasure'] = erasure_res
-
-            # 4. ENFORCEMENT
-            enf_res: dict = {'ok': True, 'imap_replies': 0, 'reminders_created': 0, 'escalations_created': 0}
             pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
+            enf_res: dict = {'ok': True, 'imap_replies': 0, 'reminders_created': 0, 'escalations_created': 0}
             if auto_imap and pw and status_before.get('you'):
                 try:
                     imap_out = center.check_mailbox_readonly(password=pw)
@@ -114,6 +90,30 @@ class AutopilotRunner:
                 enf_res['reminders_created'] = len(rem_out.get('reminders', []))
                 esc_out = center.escalate_overdue_and_refused()
                 enf_res['escalations_created'] = len(esc_out)
+
+            # 4. ERASURE & AUTO-SEND (populate drafts + send follow-ups, reminders & next batch)
+            auto_eu = center.auto_populate_eu_recipients(
+                limit=auto_draft_limit,
+                include_forms=True,
+                include_international=include_international,
+            )
+            erasure_res: dict = {
+                'ok': True,
+                'profile_configured': bool(status_before.get('you')),
+                'drafts_created': len(auto_eu),
+                'sent': 0,
+            }
+            if status_before.get('you'):
+                made = center.prepare_broker_drafts(limit=max(1, min(int(auto_draft_limit), 500)))
+                erasure_res['drafts_created'] += len(made)
+                if auto_send and pw:
+                    try:
+                        send_out = center.send_approved_drafts(limit=50, password=pw)
+                        erasure_res['sent'] = len(send_out.get('sent', []))
+                    except Exception as exc:
+                        erasure_res['send_notice'] = str(exc)
+            report['pillars']['erasure'] = erasure_res
+
             status_after = center.get_status()
             enf_res['total_cases'] = status_after.get('requests', 0)
             enf_res['overdue_count'] = status_after.get('overdue_count', 0)
