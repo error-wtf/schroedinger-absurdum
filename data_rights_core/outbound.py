@@ -196,6 +196,12 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
         for number, item in enumerate(items):
             if number:
                 time.sleep(2)  # no need to look like the spammers we are writing to
+                if number % 15 == 0:
+                    try:
+                        server.quit()
+                    except Exception:
+                        pass
+                    server = _connect()
             message = make_email({**profile, 'email': item.get('sender') or profile['email']}, item['to'], item['subject'], item['body'])
             if message['From'] != profile['email']:
                 message['Bcc'] = profile['email']  # sent from a per-broker address: your own copy, since SMTP mail is not filed in Sent
@@ -213,6 +219,17 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
                 refused = server.send_message(message) or {}
             except smtplib.SMTPRecipientsRefused as problem:
                 refused = problem.recipients or {item['to']: None}
+            except smtplib.SMTPResponseException as problem:
+                err_bytes = problem.smtp_error if isinstance(problem.smtp_error, bytes) else str(problem.smtp_error).encode('utf-8', 'replace')
+                if b'session' in err_bytes.lower():
+                    try:
+                        server.quit()
+                    except Exception:
+                        pass
+                    server = _connect()
+                    refused = server.send_message(message) or {}
+                else:
+                    raise
             if item['to'] in refused:
                 if sending_limit(refused[item['to']]):
                     code, text = refused[item['to']]

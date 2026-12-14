@@ -212,6 +212,21 @@ class ObfuscationWorker(QThread):
             self.failed.emit(str(exc))
 
 
+class CallableWorker(QThread):
+    finished_obj = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+
+    def run(self):
+        try:
+            self.finished_obj.emit(self.fn())
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -505,15 +520,43 @@ class MainWindow(QMainWindow):
         top.addWidget(b_add)
         lay.addLayout(top)
 
+        flt = QHBoxLayout()
+        self.case_filter_text = QLineEdit()
+        self.case_filter_text.setPlaceholderText('Suchen (Broker, Referenz, Aktion)...')
+        self.case_filter_text.textChanged.connect(self._render_filtered_cases)
+        self.case_status_filter = QComboBox()
+        self.case_status_filter.addItem('Alle Status', 'all')
+        self.case_status_filter.addItem('Offen / Entwurf', 'draft')
+        self.case_status_filter.addItem('Versendet', 'sent')
+        self.case_status_filter.addItem('Bestätigt / Gelöscht', 'done')
+        self.case_status_filter.addItem('Überfällig', 'overdue')
+        self.case_status_filter.currentIndexChanged.connect(self._render_filtered_cases)
+        self.case_summary_lbl = QLabel('Lade Fälle...')
+        self.case_summary_lbl.setStyleSheet('color: #c8f282; font-weight: 600;')
+        b_rel = QPushButton('Aktualisieren')
+        b_rel.clicked.connect(self.refresh_cases)
+        flt.addWidget(self.case_filter_text, 1)
+        flt.addWidget(self.case_status_filter)
+        flt.addWidget(self.case_summary_lbl, 1)
+        flt.addWidget(b_rel)
+        lay.addLayout(flt)
+
         self.case_table = QTableWidget(0, 4)
         self.case_table.setHorizontalHeaderLabels(['Referenz', 'Empfänger', 'Aktion', 'Status'])
-        self.case_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.case_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.case_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.case_table.setSelectionMode(QTableWidget.SingleSelection)
+        hdr_view = self.case_table.horizontalHeader()
+        hdr_view.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        hdr_view.setSectionResizeMode(1, QHeaderView.Stretch)
+        hdr_view.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        hdr_view.setSectionResizeMode(3, QHeaderView.ResizeToContents)
         lay.addWidget(self.case_table, 1)
 
         actions = QHBoxLayout()
-        b_send_all = QPushButton('Alle offenen Anträge jetzt senden')
-        b_send_all.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
-        b_send_all.clicked.connect(self.send_all_pending)
+        self.b_send_all = QPushButton('Alle offenen Anträge jetzt senden')
+        self.b_send_all.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
+        self.b_send_all.clicked.connect(self.send_all_pending)
         b_sent = QPushButton('Als versendet markieren')
         b_sent.clicked.connect(self.mark_selected_sent)
         b_ver = QPushButton('Löschung unabhängig bestätigen')
@@ -524,9 +567,10 @@ class MainWindow(QMainWindow):
         b_esc.clicked.connect(self.escalate_cases)
         b_zip = QPushButton('Nachweis-ZIP exportieren')
         b_zip.clicked.connect(self.export_zip)
-        for b in (b_send_all, b_sent, b_ver, b_rem, b_esc, b_zip):
+        for b in (self.b_send_all, b_sent, b_ver, b_rem, b_esc, b_zip):
             actions.addWidget(b)
         lay.addLayout(actions)
+        self._cached_cases = []
         self.pages.addWidget(page)
 
     def send_all_pending(self):
@@ -550,12 +594,23 @@ class MainWindow(QMainWindow):
             )
             self.nav.setCurrentRow(0)
             return
-        try:
-            res = center.send_approved_drafts(limit=50, password=pw)
+        self.b_send_all.setEnabled(False)
+        self.case_summary_lbl.setText('Sende offene Anträge per SMTP im Hintergrund...')
+        self._dr_worker = CallableWorker(lambda: center.send_approved_drafts(limit=50, password=pw))
+
+        def _done(res):
+            self.b_send_all.setEnabled(True)
             self.refresh_cases()
             QMessageBox.information(self, 'Anträge gesendet', f"Erfolgreich versendet: {len(res.get('sent', []))}")
-        except Exception as exc:
-            QMessageBox.warning(self, 'SMTP-Versand', str(exc))
+
+        def _err(msg):
+            self.b_send_all.setEnabled(True)
+            self.refresh_cases()
+            QMessageBox.warning(self, 'SMTP-Versand', msg)
+
+        self._dr_worker.finished_obj.connect(_done)
+        self._dr_worker.failed.connect(_err)
+        self._dr_worker.start()
 
     def _refresh_all(self):
         if not center.list_cases():
@@ -710,14 +765,59 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, 'Isolierter Browser', str(exc))
 
     def refresh_cases(self):
-        cases = center.list_cases()
-        self.case_table.setRowCount(len(cases))
-        for row_idx, c in enumerate(cases):
-            self.case_table.setItem(row_idx, 0, QTableWidgetItem(c['ref']))
-            self.case_table.setItem(row_idx, 1, QTableWidgetItem(c['broker_name']))
-            self.case_table.setItem(row_idx, 2, QTableWidgetItem(c['action']))
-            state_txt = c['state_label'] + (' [ÜBERFÄLLIG]' if c['overdue'] else '')
-            self.case_table.setItem(row_idx, 3, QTableWidgetItem(state_txt))
+        if getattr(self, '_cases_worker', None) and self._cases_worker.isRunning():
+            return
+        self.case_summary_lbl.setText('Lade Fälle...')
+        self._cases_worker = CallableWorker(center.list_cases)
+
+        def _loaded(cases):
+            self._cached_cases = cases or []
+            self._render_filtered_cases()
+
+        self._cases_worker.finished_obj.connect(_loaded)
+        self._cases_worker.failed.connect(lambda m: self.case_summary_lbl.setText(f'Fehler: {m}'))
+        self._cases_worker.start()
+
+    def _render_filtered_cases(self):
+        cases = getattr(self, '_cached_cases', [])
+        q = self.case_filter_text.text().strip().lower() if hasattr(self, 'case_filter_text') else ''
+        st = self.case_status_filter.currentData() if hasattr(self, 'case_status_filter') else 'all'
+
+        draft_n = sum(1 for c in cases if c.get('state') in ('draft', 'created', 'pending'))
+        sent_n = sum(1 for c in cases if c.get('state') in ('sent', 'received', 'reminded'))
+        done_n = sum(1 for c in cases if c.get('state') in ('done', 'verified_erased'))
+        over_n = sum(1 for c in cases if c.get('overdue'))
+
+        filtered = []
+        for c in cases:
+            if st == 'draft' and c.get('state') not in ('draft', 'created', 'pending'):
+                continue
+            if st == 'sent' and c.get('state') not in ('sent', 'received', 'reminded'):
+                continue
+            if st == 'done' and c.get('state') not in ('done', 'verified_erased'):
+                continue
+            if st == 'overdue' and not c.get('overdue'):
+                continue
+            if q and q not in f"{c.get('ref','')} {c.get('broker_name','')} {c.get('action','')} {c.get('state_label','')}".lower():
+                continue
+            filtered.append(c)
+
+        visible = filtered[:250]
+        self.case_summary_lbl.setText(
+            f'Gesamt: {len(cases)} | Offen: {draft_n} | Gesendet: {sent_n} | Gelöscht: {done_n} | Überfällig: {over_n} '
+            f'(Anzeige: {len(visible)}/{len(filtered)})'
+        )
+        self.case_table.setUpdatesEnabled(False)
+        try:
+            self.case_table.setRowCount(len(visible))
+            for row_idx, c in enumerate(visible):
+                self.case_table.setItem(row_idx, 0, QTableWidgetItem(c['ref']))
+                self.case_table.setItem(row_idx, 1, QTableWidgetItem(c['broker_name']))
+                self.case_table.setItem(row_idx, 2, QTableWidgetItem(c['action']))
+                state_txt = c['state_label'] + (' [ÜBERFÄLLIG]' if c['overdue'] else '')
+                self.case_table.setItem(row_idx, 3, QTableWidgetItem(state_txt))
+        finally:
+            self.case_table.setUpdatesEnabled(True)
 
     def _selected_ref(self) -> str:
         row = self.case_table.currentRow()
@@ -726,44 +826,60 @@ class MainWindow(QMainWindow):
         item = self.case_table.item(row, 0)
         return item.text() if item else ''
 
-    def create_gdpr_case(self):
-        try:
-            center.prepare_gdpr_case(self.gdpr_action.currentText(), self.gdpr_recipient.text(), self.gdpr_email.text())
+    def _run_case_op(self, title: str, fn, on_ok=None):
+        self.case_summary_lbl.setText(f'{title}...')
+        self._op_worker = CallableWorker(fn)
+
+        def _done(res):
             self.refresh_cases()
-        except Exception as exc:
-            QMessageBox.warning(self, 'DSGVO-Fall', str(exc))
+            if on_ok:
+                on_ok(res)
+
+        self._op_worker.finished_obj.connect(_done)
+        self._op_worker.failed.connect(lambda m: (self.refresh_cases(), QMessageBox.warning(self, title, m)))
+        self._op_worker.start()
+
+    def create_gdpr_case(self):
+        act = self.gdpr_action.currentText()
+        rec = self.gdpr_recipient.text()
+        eml = self.gdpr_email.text()
+        self._run_case_op('DSGVO-Fall', lambda: center.prepare_gdpr_case(act, rec, eml))
 
     def mark_selected_sent(self):
         ref = self._selected_ref()
         if not ref:
             return
-        try:
-            center.mark_case_sent([ref])
-            self.refresh_cases()
-        except Exception as exc:
-            QMessageBox.warning(self, 'Status', str(exc))
+        self._run_case_op('Status', lambda: center.mark_case_sent([ref]))
 
     def verify_selected(self):
         ref = self._selected_ref()
         if not ref:
             return
-        try:
-            center.verify_case_erased(ref, 'Unabhängig über Desktop-App bestätigt')
-            self.refresh_cases()
-        except Exception as exc:
-            QMessageBox.warning(self, 'Verifikation', str(exc))
+        self._run_case_op('Verifikation', lambda: center.verify_case_erased(ref, 'Unabhängig über Desktop-App bestätigt'))
 
     def create_reminders(self):
-        res = center.create_reminder_drafts()
-        self.refresh_cases()
-        QMessageBox.information(self, 'Erinnerungen', f"Erstellt: {len(res.get('reminders', []))}")
+        self._run_case_op(
+            'Erinnerungen',
+            center.create_reminder_drafts,
+            lambda res: QMessageBox.information(self, 'Erinnerungen', f"Erstellt: {len((res or {}).get('reminders', []))}"),
+        )
+
+    def escalate_cases(self):
+        self._run_case_op(
+            'Eskalation',
+            center.escalate_overdue_and_refused,
+            lambda res: QMessageBox.information(self, 'Eskalation (Art. 77)', f"Erstellt: {len((res or {}).get('escalations', []))}"),
+        )
 
     def export_zip(self):
         dest, _ = QFileDialog.getSaveFileName(self, 'Nachweis-ZIP speichern', 'schroedinger-evidence.zip', 'ZIP (*.zip)')
         if not dest:
             return
-        center.export_evidence_zip(Path(dest))
-        QMessageBox.information(self, 'Export', f'Gespeichert unter:\n{dest}')
+        self._run_case_op(
+            'Export',
+            lambda: center.export_evidence_zip(Path(dest)),
+            lambda _: QMessageBox.information(self, 'Export', f'Gespeichert unter:\n{dest}'),
+        )
 
 
 def main(argv: list[str] | None = None) -> None:
