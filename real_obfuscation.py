@@ -8,24 +8,23 @@ import urllib.request
 import engine
 from snapshot_updates import active_snapshot
 
-# Diverse public informational endpoints with automatic per-host 429 cooldown.
+# Real Google endpoints with automatic per-host 429 cooldown (never bypasses CAPTCHAs).
 ENDPOINTS = (
-    ('duckduckgo', 'https://api.duckduckgo.com/?q={q}&format=json&no_html=1&skip_disambig=1'),
-    ('openlibrary', 'https://openlibrary.org/search.json?q={q}&limit=2'),
-    ('wikipedia', 'https://de.wikipedia.org/w/api.php?action=opensearch&search={q}&limit=3&format=json'),
+    ('google_suggest', 'https://www.google.com/complete/search?client=chrome&q={q}'),
+    ('google_news', 'https://news.google.com/rss/search?q={q}&hl=de&gl=DE&ceid=DE:de'),
 )
 _COOLDOWN_UNTIL: dict[str, float] = {}
 
 
-def run_real_obfuscation(count: int = 3, *, delay_seconds: float = 1.0, timeout: int = 8) -> list[dict]:
-    """Send real, rate-limited public informational HTTP GET requests for persona topics."""
+def run_real_obfuscation(count: int = 2, *, delay_seconds: float = 2.0, timeout: int = 8) -> list[dict]:
+    """Send real, rate-limited Google informational HTTP GET requests for persona topics."""
     count = max(1, min(int(count), 10))
     snap = active_snapshot(engine.DATA_ROOT / '.snapshots')
     samples = engine.sample_local(engine.ROOT, engine.DATA_ROOT, count, snapshot=snap)
     results: list[dict] = []
     headers = {
-        'User-Agent': 'SchroedingerAbsurdum/1.0 (https://github.com/error-wtf/schroedinger-absurdum)',
-        'Accept': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8',
     }
 
     now = time.monotonic()
