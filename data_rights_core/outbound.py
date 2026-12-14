@@ -160,11 +160,16 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
         raise errors.Oops('FDB_SMTP_PORT must be a port number between 1 and 65535.')
     host = smtp_host(profile)
     context, implicit = ssl.create_default_context(), port == 465 or os.environ.get('FDB_SMTP_SSL') == '1'  # 465 is encrypted from the first byte (SMTPS); 587 upgrades with STARTTLS
-    with (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=60, context=context) if implicit
-          else smtplib.SMTP(host, port, local_hostname='localhost', timeout=60)) as server:  # your computer's name is never given; outlook.com also refuses some names
+    def _connect():
+        srv = (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=60, context=context) if implicit
+               else smtplib.SMTP(host, port, local_hostname='localhost', timeout=60))
         if not implicit:
-            server.starttls(context=context)
-        server.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+            srv.starttls(context=context)
+        srv.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+        return srv
+
+    server = _connect()
+    try:
         for number, item in enumerate(items):
             if number:
                 time.sleep(2)  # no need to look like the spammers we are writing to
@@ -176,6 +181,13 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
             message['Date'], message['Message-ID'] = email.utils.formatdate(), email.utils.make_msgid(domain=message['From'].rsplit('@', 1)[-1])
             try:
                 refused = server.send_message(message) or {}  # with a Bcc, a dead broker address no longer refuses the whole message
+            except smtplib.SMTPServerDisconnected:
+                try:
+                    server.quit()
+                except Exception:
+                    pass
+                server = _connect()
+                refused = server.send_message(message) or {}
             except smtplib.SMTPRecipientsRefused as problem:
                 refused = problem.recipients or {item['to']: None}
             if item['to'] in refused:
@@ -185,6 +197,11 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
                 sent(item, bounced=True)
             else:
                 sent(dict(item, message_id=message['Message-ID']))  # a true bounce carries this ID back; see inbound.believed_bounce
+    finally:
+        try:
+            server.quit()
+        except Exception:
+            pass
 
 
 def explain(problem):

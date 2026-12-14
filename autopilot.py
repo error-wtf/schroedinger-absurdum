@@ -93,16 +93,22 @@ class AutopilotRunner:
                 erasure_res['drafts_created'] += len(made)
                 pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
                 if auto_send and pw:
-                    send_out = center.send_approved_drafts(limit=50, password=pw)
-                    erasure_res['sent'] = len(send_out.get('sent', []))
+                    try:
+                        send_out = center.send_approved_drafts(limit=50, password=pw)
+                        erasure_res['sent'] = len(send_out.get('sent', []))
+                    except Exception as exc:
+                        erasure_res['send_notice'] = str(exc)
             report['pillars']['erasure'] = erasure_res
 
             # 4. ENFORCEMENT
             enf_res: dict = {'ok': True, 'imap_replies': 0, 'reminders_created': 0, 'escalations_created': 0}
             pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
             if auto_imap and pw and status_before.get('you'):
-                imap_out = center.check_mailbox_readonly(password=pw)
-                enf_res['imap_replies'] = imap_out.get('new_replies', 0)
+                try:
+                    imap_out = center.check_mailbox_readonly(password=pw)
+                    enf_res['imap_replies'] = imap_out.get('new_replies', 0)
+                except Exception as exc:
+                    enf_res['imap_notice'] = str(exc)
             if status_before.get('you'):
                 rem_out = center.create_reminder_drafts()
                 enf_res['reminders_created'] = len(rem_out.get('reminders', []))
