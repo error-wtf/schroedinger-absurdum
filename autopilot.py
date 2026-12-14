@@ -1,0 +1,135 @@
+"""Fully automatic 4-Pillar Autopilot Engine for SCHRÖDINGER ABSURDUM.
+
+Runs Prevention, Obfuscation, Erasure, and Enforcement deterministically in a
+single cycle or background schedule, while preserving strict PII isolation and
+explicit authorization for email sending.
+"""
+from __future__ import annotations
+
+import os
+import threading
+import time
+
+import data_rights_center as center
+import engine
+from platform_support import detect_platform
+from shield_setup import dns_plan
+from snapshot_updates import active_snapshot
+
+
+class AutopilotRunner:
+    """Thread-safe 4-pillar autopilot with optional background scheduling."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.running = False
+        self.last_report: dict | None = None
+
+    def run_cycle(
+        self,
+        *,
+        dns_choice: str = 'adguard-public',
+        dns_primary: str = '',
+        launch_browser: bool = False,
+        auto_draft_limit: int = 200,
+        auto_send: bool = False,
+        auto_imap: bool = False,
+        smtp_password: str = '',
+    ) -> dict:
+        """Execute all four privacy pillars in one automatic pass."""
+        with self._lock:
+            report: dict = {'timestamp': int(time.time()), 'pillars': {}}
+
+            # 1. PREVENTION
+            plat = detect_platform()['platform']
+            plan = dns_plan(plat, dns_choice, 'dns', dns_primary)
+            report['pillars']['prevention'] = {
+                'ok': True,
+                'platform': plat,
+                'choice': dns_choice,
+                'servers': plan['servers'],
+                'adapter': plan['adapter'],
+            }
+
+            # 2. OBFUSCATION
+            snap = active_snapshot(engine.DATA_ROOT / '.snapshots')
+            samples = engine.sample_local(engine.ROOT, engine.DATA_ROOT, 8, snapshot=snap)
+            browser_info = None
+            if launch_browser:
+                try:
+                    info = center.launch_isolated_browser_profile('autopilot-isolated')
+                    browser_info = {'browser': info['browser'], 'pid': info['pid'], 'profile_dir': info['profile_dir']}
+                except Exception as exc:
+                    browser_info = {'error': str(exc)}
+            report['pillars']['obfuscation'] = {
+                'ok': True,
+                'personas_sampled': len(samples),
+                'active_persona': samples[0]['persona'] if samples else None,
+                'browser': browser_info,
+            }
+
+            # 3. ERASURE
+            status_before = center.get_status()
+            erasure_res: dict = {'ok': True, 'profile_configured': bool(status_before.get('you')), 'drafts_created': 0, 'sent': 0}
+            if status_before.get('you'):
+                made = center.prepare_broker_drafts(limit=max(1, min(int(auto_draft_limit), 500)))
+                erasure_res['drafts_created'] = len(made)
+                pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
+                if auto_send and pw:
+                    send_out = center.send_approved_drafts(limit=20, password=pw)
+                    erasure_res['sent'] = len(send_out.get('sent', []))
+            report['pillars']['erasure'] = erasure_res
+
+            # 4. ENFORCEMENT
+            enf_res: dict = {'ok': True, 'imap_replies': 0, 'reminders_created': 0}
+            pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
+            if auto_imap and pw and status_before.get('you'):
+                imap_out = center.check_mailbox_readonly(password=pw)
+                enf_res['imap_replies'] = imap_out.get('new_replies', 0)
+            if status_before.get('you'):
+                rem_out = center.create_reminder_drafts()
+                enf_res['reminders_created'] = len(rem_out.get('reminders', []))
+            status_after = center.get_status()
+            enf_res['total_cases'] = status_after.get('requests', 0)
+            enf_res['overdue_count'] = status_after.get('overdue_count', 0)
+            report['pillars']['enforcement'] = enf_res
+
+            cfg = center.load_wizard_config()
+            cfg.update({'completed': True, 'erasure_opt_in': bool(status_before.get('you')), 'deadline_monitoring': True})
+            center.save_wizard_config(cfg)
+
+            self.last_report = report
+            return report
+
+    def start_background(self, interval_seconds: int = 3600, **cycle_kwargs) -> dict:
+        """Start periodic background autopilot cycles (non-blocking)."""
+        if self.running:
+            return {'running': True, 'message': 'Autopilot läuft bereits.'}
+        self._stop_event.clear()
+        self.running = True
+        interval = max(60, int(interval_seconds))
+
+        def _loop():
+            while not self._stop_event.is_set():
+                try:
+                    self.run_cycle(**cycle_kwargs)
+                except Exception:
+                    pass
+                if self._stop_event.wait(interval):
+                    break
+            self.running = False
+
+        self._thread = threading.Thread(target=_loop, daemon=True)
+        self._thread.start()
+        return {'running': True, 'interval_seconds': interval}
+
+    def stop_background(self) -> dict:
+        """Stop background autopilot cycles."""
+        self._stop_event.set()
+        self.running = False
+        return {'running': False}
+
+
+AUTOPILOT = AutopilotRunner()

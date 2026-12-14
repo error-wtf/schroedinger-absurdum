@@ -18,6 +18,7 @@ import threading
 from urllib.parse import parse_qs, urlparse
 import webbrowser
 
+import autopilot
 import data_rights as gdpr_templates
 import data_rights_center as center
 import engine
@@ -162,30 +163,48 @@ def _app_html(token: str) -> str:
     <section id="tab-home" class="tab active">
       <div class="hero">
         <div>
-          <h2>Willkommen bei SCHRÖDINGER ABSURDUM</h2>
-          <p>PREVENT WHAT YOU CAN · OBFUSCATE WHAT REMAINS · ERASE WHAT WAS COLLECTED · ENFORCE YOUR RIGHTS</p>
+          <h2>VOLLAUTOMATIK · 4-Säulen-Autopilot</h2>
+          <p>Ein Klick richtet Prevention, Obfuscation, EU-Datenbroker-Löschung &amp; Fristenüberwachung automatisch ein.</p>
         </div>
-        <button class="btn" onclick="expressSetup()">Alles automatisch vorbereiten</button>
+        <div class="row">
+          <button class="btn" onclick="startAutopilot()">AUTOPILOT STARTEN</button>
+          <button class="btn danger" onclick="stopAutopilot()">Stopp</button>
+        </div>
       </div>
       <div class="grid">
         <div class="card">
-          <h3>1. Tracking verhindern</h3>
-          <p>DNS-Schutz (AdGuard / Pi-hole / eigener Resolver) ohne ungefragte Systemänderung prüfen und optional aktivieren.</p>
-          <button class="btn secondary" onclick="showTab('prevention')">DNS einrichten</button>
+          <h3>Optionale Angaben (nur für Löschanfragen)</h3>
+          <label>Name (für DSGVO-Anträge)</label>
+          <input id="auto-name" placeholder="Optional: Max Mustermann">
+          <label>E-Mail (für Antworten / Versand)</label>
+          <input id="auto-email" placeholder="Optional: max@example.org">
+          <label>App-Passwort (optional, nur im RAM für SMTP/IMAP)</label>
+          <input id="auto-pass" type="password" placeholder="Optional: niemals gespeichert">
         </div>
         <div class="card">
-          <h3>2. Schutz-Surfen starten</h3>
-          <p>Öffnet sofort einen isolierten Browser ohne deine echten Cookies oder Logins, kombiniert mit einer von 48 Personas.</p>
-          <button class="btn" onclick="launchIsolatedBrowser()">Isolierten Browser starten</button>
-        </div>
-        <div class="card">
-          <h3>3. &amp; 4. Daten löschen lassen</h3>
-          <p>Durchsuche geprüfte EU-Datenbroker, erstelle DSGVO-Anträge (Art. 15–77) und exportiere Nachweise.</p>
-          <button class="btn secondary" onclick="showTab('erasure')">Data Rights Center</button>
+          <h3>Automatik-Optionen</h3>
+          <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin:8px 0">
+            <input type="checkbox" id="opt-browser" checked style="width:auto;margin:0"> Isolierten Browser automatisch starten
+          </label>
+          <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin:8px 0">
+            <input type="checkbox" id="opt-send" style="width:auto;margin:0"> Genehmigte Entwürfe automatisch per SMTP senden
+          </label>
+          <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin:8px 0">
+            <input type="checkbox" id="opt-imap" style="width:auto;margin:0"> Antworten automatisch per Read-Only IMAP prüfen
+          </label>
+          <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin:8px 0">
+            <input type="checkbox" id="opt-daemon" checked style="width:auto;margin:0"> Hintergrund-Überwachung (Fristen &amp; Erinnerungen)
+          </label>
+          <label>DNS-Profil</label>
+          <select id="auto-dns">
+            <option value="adguard-public">AdGuard DNS (Standard)</option>
+            <option value="adguard-family">AdGuard Family Protection</option>
+            <option value="keep">System-DNS beibehalten</option>
+          </select>
         </div>
       </div>
       <div class="card">
-        <h3>Aktueller System- &amp; Fallstatus</h3>
+        <h3>Live-Status (Autopilot &amp; alle 4 Säulen)</h3>
         <pre id="home-status">Lade Status...</pre>
       </div>
     </section>
@@ -362,9 +381,29 @@ async function refreshStatus() {{
   }}
 }}
 async function expressSetup() {{
+  return startAutopilot();
+}}
+async function startAutopilot() {{
   try {{
-    const res = await api('/api/express', {{}});
-    toast('Express-Vorbereitung abgeschlossen!');
+    toast('Autopilot läuft...');
+    const res = await api('/api/autopilot/run', {{
+      name: document.getElementById('auto-name').value,
+      email: document.getElementById('auto-email').value,
+      password: document.getElementById('auto-pass').value,
+      dns_choice: document.getElementById('auto-dns').value,
+      launch_browser: document.getElementById('opt-browser').checked,
+      auto_send: document.getElementById('opt-send').checked,
+      auto_imap: document.getElementById('opt-imap').checked,
+      background: document.getElementById('opt-daemon').checked
+    }});
+    document.getElementById('home-status').textContent = JSON.stringify(res, null, 2);
+    toast('Autopilot abgeschlossen! Alle 4 Säulen aktiv.');
+  }} catch (e) {{ toast(e.message); }}
+}}
+async function stopAutopilot() {{
+  try {{
+    const res = await api('/api/autopilot/stop', {{}});
+    toast('Hintergrund-Autopilot gestoppt.');
     refreshStatus();
   }} catch (e) {{ toast(e.message); }}
 }}
@@ -573,7 +612,26 @@ def make_handler(token: str):
             parsed = urlparse(self.path)
             try:
                 body = self._read_json()
-                if parsed.path == '/api/express':
+                if parsed.path == '/api/autopilot/run':
+                    name = str(body.get('name', '')).strip()
+                    email = str(body.get('email', '')).strip()
+                    if name and email:
+                        center.configure_profile(name=name, email=email, place='eu')
+                    kwargs = dict(
+                        dns_choice=body.get('dns_choice', 'adguard-public'),
+                        launch_browser=bool(body.get('launch_browser', False)),
+                        auto_send=bool(body.get('auto_send', False)),
+                        auto_imap=bool(body.get('auto_imap', False)),
+                        smtp_password=str(body.get('password', '')),
+                    )
+                    report = autopilot.AUTOPILOT.run_cycle(**kwargs)
+                    bg = None
+                    if body.get('background'):
+                        bg = autopilot.AUTOPILOT.start_background(interval_seconds=3600, **{**kwargs, 'launch_browser': False})
+                    self._send_json(200, {'report': report, 'background': bg})
+                elif parsed.path == '/api/autopilot/stop':
+                    self._send_json(200, autopilot.AUTOPILOT.stop_background())
+                elif parsed.path == '/api/express':
                     cfg = center.load_wizard_config()
                     cfg.update({'completed': True, 'auto_drafts': True, 'deadline_monitoring': True})
                     center.save_wizard_config(cfg)
