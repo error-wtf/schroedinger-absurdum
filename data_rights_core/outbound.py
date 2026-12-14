@@ -24,6 +24,7 @@ FREE_MAIL = {
     'mailbox.org': 'smtp.mailbox.org',
     't-online.de': 'securesmtp.t-online.de',
     'freenet.de': 'mx.freenet.de',
+    'mail.de': 'smtp.mail.de',
 }
 SMTP_HELP = ('Sending from here uses your own free mailbox. Create an "app password" in your email account\'s security settings '
              '(the provider needs two-step sign-in turned on first), then run "send" and paste it when asked. It is never saved. '
