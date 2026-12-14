@@ -1,4 +1,4 @@
-# SCHRÖDINGER ABSURDUM · 0.9.0-rc.3
+# SCHRÖDINGER ABSURDUM · 1.0.0
 
 [Deutsch](README.de.md) · [Italiano](README.it.md) · [Download Center](DOWNLOADS.md) · [Release notes](RELEASE_NOTES.md)
 

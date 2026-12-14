@@ -1,4 +1,4 @@
-# SCHRÖDINGER ABSURDUM · 0.9.0-rc.3 (Release Candidate)
+# SCHRÖDINGER ABSURDUM · 1.0.0
 
 DATA BROKER OBFUSCATION & DIGITAL SELF-DETERMINATION TOOL · [English](README.md) · [Italiano](README.it.md) · [Download Center](DOWNLOADS.md)
 

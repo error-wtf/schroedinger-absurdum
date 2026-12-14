@@ -24,7 +24,7 @@ android {
         applicationId 'wtf.error.schroedinger'
         minSdk 24
         targetSdk 36
-        versionCode 903
+        versionCode 1000
         versionName distributionVersion
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }

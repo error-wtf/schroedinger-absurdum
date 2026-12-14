@@ -16,7 +16,7 @@ Name "Schroedinger Absurdum ${VERSION}"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Schroedinger"
 OutFile "${OUT}"
-VIProductVersion "0.9.0.900"
+VIProductVersion "1.0.0.0"
 VIAddVersionKey "ProductName" "Schroedinger Absurdum"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "Offline privacy tool installer (requires Python)"

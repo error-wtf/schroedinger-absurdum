@@ -1,4 +1,4 @@
 """Distribution version shared by the client, MCP and package builders."""
 
-VERSION = '0.9.0-rc.3'
-DEB_VERSION = '0.9.0~rc3'
+VERSION = '1.0.0'
+DEB_VERSION = '1.0.0'
