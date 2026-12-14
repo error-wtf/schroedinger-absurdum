@@ -427,14 +427,18 @@ class MainWindow(QMainWindow):
         l.addLayout(row)
 
         tel_row = QHBoxLayout()
-        b_tel_on = QPushButton('Broker-Telemetrie deaktivieren (Hosts-Block)')
+        self.hosts_profile = QComboBox()
+        self.hosts_profile.addItem('OS-Optimiert (Windows 25k kompakt / Linux 120k maximal)', 'auto')
+        self.hosts_profile.addItem('Schnell / Ausgewogen (25.000 Domains)', 'balanced')
+        self.hosts_profile.addItem('Maximal (120.000 Domains — AdGuard + HaGeZi + StevenBlack)', 'maximal')
+        tel_row.addWidget(self.hosts_profile)
+        b_tel_on = QPushButton('Broker- & AdGuard-Telemetrie blocken (Hosts)')
         b_tel_on.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
         b_tel_on.clicked.connect(self.enable_telemetry_block)
         b_tel_off = QPushButton('Telemetrie-Block aufheben')
         b_tel_off.clicked.connect(self.disable_telemetry_block)
         tel_row.addWidget(b_tel_on)
         tel_row.addWidget(b_tel_off)
-        tel_row.addStretch()
         l.addLayout(tel_row)
         lay.addWidget(c)
 
@@ -602,7 +606,8 @@ class MainWindow(QMainWindow):
 
     def enable_telemetry_block(self):
         try:
-            res = system_apply.apply_telemetry_block()
+            prof = self.hosts_profile.currentData() if hasattr(self, 'hosts_profile') else 'auto'
+            res = system_apply.apply_telemetry_block(profile=prof or 'auto')
             self.dns_status_box.setPlainText(json.dumps(res, indent=2, ensure_ascii=False))
         except Exception as exc:
             QMessageBox.warning(self, 'Telemetrie-Block', str(exc))

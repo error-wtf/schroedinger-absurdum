@@ -12,9 +12,13 @@ import android.net.Uri;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
+import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -40,78 +44,277 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<Button> actions = new ArrayList<>();
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private static final int EXPORT_ZIP = 1001;
     private static final int IMPORT_ZIP = 1002;
     private static final int IMPORT_LIBRARY = 1003;
     private static final int EXPORT_BACKUP = 1004;
     private static final long FILE_LIMIT = 8_100_000;
     private TextView output;
+    private TextView obfLiveStatus;
+    private Spinner obfPersonaSpinner;
+    private Spinner obfIntervalSpinner;
+    private Spinner obfBatchSpinner;
+    private Button obfLoopToggleBtn;
+    private boolean obfLoopRunning = false;
+    private final LinearLayout[] tabPanels = new LinearLayout[4];
+    private final Button[] tabButtons = new Button[4];
+
+    private final Runnable obfPoller = new Runnable() {
+        @Override public void run() {
+            if (!obfLoopRunning) return;
+            refreshObfStatus();
+            uiHandler.postDelayed(this, 3000);
+        }
+    };
+
+    private Button styledBtn(String label, int bg, int fg) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setBackgroundColor(bg);
+        b.setTextColor(fg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 6, 0, 6);
+        b.setLayoutParams(lp);
+        actions.add(b);
+        return b;
+    }
+
+    private void selectTab(int index) {
+        for (int i = 0; i < 4; i++) {
+            tabPanels[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+            tabButtons[i].setBackgroundColor(i == index ? Color.rgb(200, 242, 130) : Color.rgb(34, 44, 38));
+            tabButtons[i].setTextColor(i == index ? Color.rgb(16, 25, 13) : Color.rgb(220, 232, 224));
+        }
+        if (index == 2) refreshObfStatus();
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setBackgroundColor(Color.rgb(25, 30, 27));
-        int margin = Math.round(24 * getResources().getDisplayMetrics().density);
+        content.setBackgroundColor(Color.rgb(17, 23, 19));
+        int margin = Math.round(16 * getResources().getDisplayMetrics().density);
         content.setPadding(margin, margin * 2, margin, margin);
+
         TextView title = new TextView(this);
         title.setText("SCHRÖDINGER ABSURDUM");
         title.setTextColor(Color.rgb(219, 240, 178));
-        title.setTextSize(23);
+        title.setTextSize(21);
         content.addView(title);
         TextView subtitle = new TextView(this);
-        subtitle.setText("WHO ARE YOU? · Lokal & offline-fähig");
-        subtitle.setTextColor(Color.rgb(229, 232, 223));
-        subtitle.setTextSize(13);
+        subtitle.setText("WHO ARE YOU? · 1.0.0 · Lokal & Vollautomatisch");
+        subtitle.setTextColor(Color.rgb(152, 172, 158));
+        subtitle.setTextSize(12);
         content.addView(subtitle);
 
-        Button autopilotBtn = new Button(this);
-        autopilotBtn.setText("0. Autopilot (Vollautomatische Löschung)");
-        autopilotBtn.setOnClickListener(v -> autopilotDialog());
-        content.addView(autopilotBtn);
-        actions.add(autopilotBtn);
+        // 4-Tab Navigation Bar
+        LinearLayout navBar = new LinearLayout(this);
+        navBar.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(-1, -2);
+        navLp.setMargins(0, 14, 0, 12);
+        navBar.setLayoutParams(navLp);
+        String[] tabNames = {"0. Auto", "1. DNS/Hosts", "2. Obfusc.", "3. DSGVO"};
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            Button tb = new Button(this);
+            tb.setText(tabNames[i]);
+            tb.setTextSize(11);
+            tb.setAllCaps(false);
+            tb.setOnClickListener(v -> selectTab(idx));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
+            tlp.setMargins(3, 0, 3, 0);
+            navBar.addView(tb, tlp);
+            tabButtons[i] = tb;
+        }
+        content.addView(navBar);
 
-        Button privacy = new Button(this);
-        privacy.setText("1. Prevention · DNS-Schutz prüfen");
-        privacy.setOnClickListener(v -> dnsMenu());
-        content.addView(privacy);
-        actions.add(privacy);
+        // Tab 0: Autopilot
+        LinearLayout p0 = new LinearLayout(this);
+        p0.setOrientation(LinearLayout.VERTICAL);
+        Button bAutoStart = styledBtn("AUTOPILOT DAUERHAFT STARTEN", Color.rgb(200, 242, 130), Color.rgb(16, 25, 13));
+        bAutoStart.setOnClickListener(v -> autopilotDialog());
+        Button bAutoStatus = styledBtn("Autopilot Live-Status prüfen", Color.rgb(34, 44, 38), Color.rgb(220, 232, 224));
+        bAutoStatus.setOnClickListener(v -> run((m, seed, data) -> m.callAttr("autopilot_status").toString()));
+        Button bAutoStop = styledBtn("Autopilot stoppen", Color.rgb(61, 30, 30), Color.rgb(255, 180, 174));
+        bAutoStop.setOnClickListener(v -> run((m, seed, data) -> m.callAttr("stop_autopilot").toString()));
+        p0.addView(bAutoStart);
+        p0.addView(bAutoStatus);
+        p0.addView(bAutoStop);
+        tabPanels[0] = p0;
+        content.addView(p0);
 
-        Button obfBtn = new Button(this);
-        obfBtn.setText("2. Obfuscation · Google-Loop & Personas");
-        obfBtn.setOnClickListener(v -> obfuscationMenu());
-        content.addView(obfBtn);
-        actions.add(obfBtn);
+        // Tab 1: Prevention (DNS & AdGuard Hosts)
+        LinearLayout p1 = new LinearLayout(this);
+        p1.setOrientation(LinearLayout.VERTICAL);
+        Button bDns = styledBtn("AdGuard DNS & Private DNS prüfen", Color.rgb(200, 242, 130), Color.rgb(16, 25, 13));
+        bDns.setOnClickListener(v -> dnsMenu());
+        Button bHosts = styledBtn("AdGuard + Telemetrie Hosts-Liste erzeugen (120k)", Color.rgb(34, 44, 38), Color.rgb(220, 232, 224));
+        bHosts.setOnClickListener(v -> run((m, seed, data) -> m.callAttr("export_adguard_hosts", data).toString()));
+        Button bSysDns = styledBtn("Android Private DNS Einstellungen öffnen", Color.rgb(34, 44, 38), Color.rgb(220, 232, 224));
+        bSysDns.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)));
+        p1.addView(bDns);
+        p1.addView(bHosts);
+        p1.addView(bSysDns);
+        tabPanels[1] = p1;
+        content.addView(p1);
 
-        Button studio = new Button(this);
-        studio.setText("   ↳ Persona Studio & Snapshots");
-        studio.setOnClickListener(v -> studioOrSnapshotMenu());
-        content.addView(studio);
-        actions.add(studio);
+        // Tab 2: Obfuscation (Interactive Controls + Live Status)
+        LinearLayout p2 = new LinearLayout(this);
+        p2.setOrientation(LinearLayout.VERTICAL);
+        obfLiveStatus = new TextView(this);
+        obfLiveStatus.setTextColor(Color.rgb(200, 242, 130));
+        obfLiveStatus.setTextSize(13);
+        obfLiveStatus.setText("Loop: Gestoppt · Gesendet: 0");
+        p2.addView(obfLiveStatus);
 
-        Button gdpr = new Button(this);
-        gdpr.setText("3. & 4. Erasure · DSGVO-Antrag wählen");
-        gdpr.setOnClickListener(v -> gdprMenu());
-        content.addView(gdpr);
-        actions.add(gdpr);
+        obfPersonaSpinner = new Spinner(this);
+        ArrayAdapter<String> pAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, new ArrayList<>(java.util.Arrays.asList("ALL (Alle 48 Personas)")));
+        pAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        obfPersonaSpinner.setAdapter(pAdapter);
+        p2.addView(obfPersonaSpinner);
 
-        addAction(content, "Privacy Lab · Messwerte testen", "benchmark");
+        LinearLayout obfCfgRow = new LinearLayout(this);
+        obfCfgRow.setOrientation(LinearLayout.HORIZONTAL);
+        obfIntervalSpinner = new Spinner(this);
+        ArrayAdapter<String> iAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, new String[]{"5 Sek", "15 Sek", "30 Sek", "60 Sek", "120 Sek"});
+        iAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        obfIntervalSpinner.setAdapter(iAdapter);
+        obfIntervalSpinner.setSelection(1);
+        obfBatchSpinner = new Spinner(this);
+        ArrayAdapter<String> bAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, new String[]{"1 Anfrage/Runde", "2 Anfragen/Runde", "3 Anfragen/Runde", "5 Anfragen/Runde"});
+        bAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        obfBatchSpinner.setAdapter(bAdapter);
+        obfBatchSpinner.setSelection(1);
+        obfCfgRow.addView(obfIntervalSpinner, new LinearLayout.LayoutParams(0, -2, 1f));
+        obfCfgRow.addView(obfBatchSpinner, new LinearLayout.LayoutParams(0, -2, 1f));
+        p2.addView(obfCfgRow);
+
+        obfLoopToggleBtn = styledBtn("Google-Obfuscation-Loop STARTEN", Color.rgb(200, 242, 130), Color.rgb(16, 25, 13));
+        obfLoopToggleBtn.setOnClickListener(v -> toggleObfLoop());
+        Button bObfOnce = styledBtn("Jetzt 1 Runde über Google verschleiern", Color.rgb(34, 44, 38), Color.rgb(220, 232, 224));
+        bObfOnce.setOnClickListener(v -> runObfOnce());
+        Button bStudio = styledBtn("Persona Studio & Snapshots verwalten", Color.rgb(34, 44, 38), Color.rgb(220, 232, 224));
+        bStudio.setOnClickListener(v -> studioOrSnapshotMenu());
+        p2.addView(obfLoopToggleBtn);
+        p2.addView(bObfOnce);
+        p2.addView(bStudio);
+        tabPanels[2] = p2;
+        content.addView(p2);
+
+        // Tab 3: Erasure & Privacy Lab
+        LinearLayout p3 = new LinearLayout(this);
+        p3.setOrientation(LinearLayout.VERTICAL);
+        Button bGdpr = styledBtn("DSGVO-Antrag wählen & kopieren (7 Artikel)", Color.rgb(200, 242, 130), Color.rgb(16, 25, 13));
+        bGdpr.setOnClickListener(v -> gdprMenu());
+        Button bLab = styledBtn("Privacy Lab · Messwerte simulieren", Color.rgb(34, 44, 38), Color.rgb(220, 232, 224));
+        bLab.setOnClickListener(v -> execute("benchmark"));
+        p3.addView(bGdpr);
+        p3.addView(bLab);
+        tabPanels[3] = p3;
+        content.addView(p3);
 
         output = new TextView(this);
         output.setTextColor(Color.rgb(229, 232, 223));
-        output.setTextSize(15);
+        output.setTextSize(14);
         output.setTextIsSelectable(true);
+        output.setPadding(0, 14, 0, 0);
         output.setText(
-            "Willkommen! Tippe oben auf einen der 4 Schritte:\n\n"
-            + "1. Prevention: Prüfe deinen DNS-Schutz (AdGuard / Private DNS) unverbindlich.\n"
-            + "2. Obfuscation: Erzeuge fiktive Personas oder verwalte eigene Snapshots.\n"
-            + "3. & 4. Erasure: Wähle einen von 7 DSGVO-Anträgen (Auskunft, Löschung, Widerspruch…) und kopiere ihn direkt.\n"
-            + "• Privacy Lab: Simuliert Profile ohne Netzwerkzugriff."
+            "Willkommen bei SCHRÖDINGER ABSURDUM 1.0.0!\n\n"
+            + "• 0. Auto: E-Mail + App-Passwort eingeben → Autopilot läuft dauerhaft bis zum Stoppen.\n"
+            + "• 1. DNS/Hosts: AdGuard DNS + 120.000er Hosts-Liste erzeugen.\n"
+            + "• 2. Obfusc.: Persona, Intervall & Anfragen pro Runde direkt steuern.\n"
+            + "• 3. DSGVO: 7 DSGVO-Anträge & Privacy Lab."
         );
         ScrollView scroll = new ScrollView(this);
         scroll.addView(output);
         content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(content);
+        selectTab(0);
+        loadPersonaDropdown();
+    }
+
+    private String selectedPersonaKey() {
+        Object sel = obfPersonaSpinner.getSelectedItem();
+        if (sel == null) return "ALL";
+        String s = sel.toString();
+        return s.startsWith("ALL") ? "ALL" : s;
+    }
+
+    private double selectedIntervalSeconds() {
+        int[] vals = {5, 15, 30, 60, 120};
+        int idx = obfIntervalSpinner.getSelectedItemPosition();
+        return (idx >= 0 && idx < vals.length) ? vals[idx] : 15;
+    }
+
+    private int selectedBatchSize() {
+        int[] vals = {1, 2, 3, 5};
+        int idx = obfBatchSpinner.getSelectedItemPosition();
+        return (idx >= 0 && idx < vals.length) ? vals[idx] : 2;
+    }
+
+    private void loadPersonaDropdown() {
+        run((m, seed, data) -> m.callAttr("list_persona_names", seed, data).toString(), raw -> {
+            try {
+                JSONArray arr = new JSONArray(raw);
+                List<String> items = new ArrayList<>();
+                items.add("ALL (Alle " + arr.length() + " Personas)");
+                for (int i = 0; i < arr.length(); i++) items.add(arr.getString(i));
+                ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, items);
+                ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                obfPersonaSpinner.setAdapter(ad);
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    private void runObfOnce() {
+        int count = selectedBatchSize();
+        String persona = selectedPersonaKey();
+        run((m, seed, data) -> m.callAttr("obfuscate_real", seed, data, count, persona).toString());
+    }
+
+    private void toggleObfLoop() {
+        if (obfLoopRunning) {
+            run((m, seed, data) -> m.callAttr("stop_obf_loop").toString(), text -> {
+                obfLoopRunning = false;
+                obfLoopToggleBtn.setText("Google-Obfuscation-Loop STARTEN");
+                obfLoopToggleBtn.setBackgroundColor(Color.rgb(200, 242, 130));
+                obfLoopToggleBtn.setTextColor(Color.rgb(16, 25, 13));
+                output.setText(text);
+                refreshObfStatus();
+            });
+        } else {
+            double interval = selectedIntervalSeconds();
+            int batch = selectedBatchSize();
+            String persona = selectedPersonaKey();
+            run((m, seed, data) -> m.callAttr("start_obf_loop", seed, data, interval, batch, persona).toString(), text -> {
+                obfLoopRunning = true;
+                obfLoopToggleBtn.setText("Google-Obfuscation-Loop STOPPEN");
+                obfLoopToggleBtn.setBackgroundColor(Color.rgb(61, 30, 30));
+                obfLoopToggleBtn.setTextColor(Color.rgb(255, 180, 174));
+                output.setText(text);
+                uiHandler.removeCallbacks(obfPoller);
+                uiHandler.postDelayed(obfPoller, 1500);
+            });
+        }
+    }
+
+    private void refreshObfStatus() {
+        worker.submit(() -> {
+            try {
+                if (!Python.isStarted()) return;
+                String raw = Python.getInstance().getModule("mobile").callAttr("obf_loop_status").toString();
+                JSONObject obj = new JSONObject(raw);
+                boolean running = obj.optBoolean("running", false);
+                int total = obj.optInt("total_sent", 0);
+                JSONArray batch = obj.optJSONArray("last_batch");
+                String lastTopic = (batch != null && batch.length() > 0) ? batch.getJSONObject(batch.length() - 1).optString("topic", "") : "";
+                runOnUiThread(() -> {
+                    obfLoopRunning = running;
+                    obfLiveStatus.setText("Loop: " + (running ? "AKTIV" : "Gestoppt") + " · Gesendet: " + total + (lastTopic.isEmpty() ? "" : "\nLetztes Thema: " + lastTopic));
+                });
+            } catch (Throwable ignored) {}
+        });
     }
 
     private void autopilotDialog() {
@@ -130,12 +333,15 @@ public final class MainActivity extends Activity {
         passBox.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         EditText smtpBox = new EditText(this);
         smtpBox.setHint("SMTP-Server (optional)");
-        android.widget.CheckBox intlBox = new android.widget.CheckBox(this);
+        CheckBox intlBox = new CheckBox(this);
         intlBox.setText("Auch internationale Datenbroker einbeziehen");
-        for (android.view.View v : new android.view.View[]{nameBox, emailBox, userBox, passBox, smtpBox, intlBox}) {
+        CheckBox obfBox = new CheckBox(this);
+        obfBox.setText("Google-Obfuscation dauerhaft im Loop mitstarten");
+        obfBox.setChecked(true);
+        for (View v : new View[]{nameBox, emailBox, userBox, passBox, smtpBox, intlBox, obfBox}) {
             form.addView(v);
         }
-        new AlertDialog.Builder(this).setTitle("0. Autopilot starten")
+        new AlertDialog.Builder(this).setTitle("0. Autopilot dauerhaft starten")
             .setView(form)
             .setPositiveButton("Starten", (d, w) -> {
                 String n = nameBox.getText().toString();
@@ -144,28 +350,11 @@ public final class MainActivity extends Activity {
                 String p = passBox.getText().toString();
                 String s = smtpBox.getText().toString();
                 boolean intl = intlBox.isChecked();
-                run((module, seed, data) -> module.callAttr("run_autopilot", seed, data, n, e, u, p, s, intl).toString());
+                boolean obf = obfBox.isChecked();
+                run((module, seed, data) -> module.callAttr("run_autopilot", seed, data, n, e, u, p, s, intl, obf).toString());
             })
             .setNegativeButton("Abbrechen", null)
             .show();
-    }
-
-    private void obfuscationMenu() {
-        String[] items = {
-            "Google-Obfuscation (1 Runde jetzt senden)",
-            "Google-Obfuscation-Loop starten (Hintergrund)",
-            "Google-Obfuscation-Loop stoppen",
-            "Loop-Status anzeigen",
-            "Persona-Beispiele anzeigen"
-        };
-        new AlertDialog.Builder(this).setTitle("2. Obfuscation (Google)")
-            .setItems(items, (d, i) -> {
-                if (i == 0) run((module, seed, data) -> module.callAttr("obfuscate_real", seed, data, 3).toString());
-                else if (i == 1) run((module, seed, data) -> module.callAttr("start_obf_loop", seed, data).toString());
-                else if (i == 2) run((module, seed, data) -> module.callAttr("stop_obf_loop").toString());
-                else if (i == 3) run((module, seed, data) -> module.callAttr("obf_loop_status").toString());
-                else execute("sample");
-            }).setNegativeButton("Schließen", null).show();
     }
 
     private void studioOrSnapshotMenu() {

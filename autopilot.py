@@ -132,6 +132,8 @@ class AutopilotRunner:
             return {'running': True, 'message': 'Autopilot läuft bereits.'}
         self._stop_event.clear()
         self.running = True
+        self.cycles_completed = getattr(self, 'cycles_completed', 0)
+        self.last_run_ts = getattr(self, 'last_run_ts', 0)
         base_interval = max(60, int(interval_seconds))
 
         def _loop():
@@ -139,6 +141,8 @@ class AutopilotRunner:
                 wait_for = base_interval
                 try:
                     rep = self.run_cycle(**cycle_kwargs)
+                    self.cycles_completed += 1
+                    self.last_run_ts = int(time.time())
                     er = rep.get('pillars', {}).get('erasure', {})
                     if not er.get('drafts_created') and not er.get('sent'):
                         wait_for = max(base_interval, 21600)
@@ -150,13 +154,20 @@ class AutopilotRunner:
 
         self._thread = threading.Thread(target=_loop, daemon=True)
         self._thread.start()
-        return {'running': True, 'interval_seconds': base_interval}
+        return {'running': True, 'interval_seconds': base_interval, 'cycles_completed': self.cycles_completed}
 
     def stop_background(self) -> dict:
         """Stop background autopilot cycles."""
         self._stop_event.set()
         self.running = False
-        return {'running': False}
+        return {'running': False, 'cycles_completed': getattr(self, 'cycles_completed', 0)}
+
+    def status(self) -> dict:
+        return {
+            'running': self.running,
+            'cycles_completed': getattr(self, 'cycles_completed', 0),
+            'last_run_ts': getattr(self, 'last_run_ts', 0),
+        }
 
 
 AUTOPILOT = AutopilotRunner()

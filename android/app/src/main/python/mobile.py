@@ -11,21 +11,31 @@ def sample(seed_dir, data_dir):
     return '\n\n'.join(f"{row['persona']}\n{row['query']}" for row in records)
 
 
-def obfuscate_real(seed_dir='', data_dir='', count=3):
-    import os
+def list_persona_names(seed_dir, data_dir):
+    names = sorted(engine.catalog_ids(Path(seed_dir), Path(data_dir)))
+    return json.dumps(names, ensure_ascii=False)
+
+
+def obfuscate_real(seed_dir='', data_dir='', count=3, persona=''):
     import real_obfuscation
     if seed_dir:
         engine.ROOT = Path(seed_dir)
     if data_dir:
         engine.DATA_ROOT = Path(data_dir)
-    return json.dumps(real_obfuscation.run_real_obfuscation(count=count, delay_seconds=1.0), indent=2, ensure_ascii=False)
+    personas = [persona.strip()] if persona and persona.strip() and persona.strip() != 'ALL' else None
+    return json.dumps(real_obfuscation.run_real_obfuscation(personas=personas, count=int(count), delay_seconds=1.0), indent=2, ensure_ascii=False)
 
 
-def start_obf_loop(seed_dir, data_dir):
+def start_obf_loop(seed_dir, data_dir, interval_seconds=15.0, batch_size=2, persona=''):
     import real_obfuscation
     engine.ROOT = Path(seed_dir)
     engine.DATA_ROOT = Path(data_dir)
-    res = real_obfuscation.OBFUSCATION_LOOP.start(interval_seconds=15.0, batch_size=2)
+    personas = [persona.strip()] if persona and persona.strip() and persona.strip() != 'ALL' else None
+    res = real_obfuscation.OBFUSCATION_LOOP.start(
+        interval_seconds=max(3.0, float(interval_seconds)),
+        batch_size=max(1, min(5, int(batch_size))),
+        personas=personas,
+    )
     return json.dumps(res, indent=2, ensure_ascii=False)
 
 
@@ -37,10 +47,14 @@ def stop_obf_loop():
 def obf_loop_status():
     import real_obfuscation
     loop = real_obfuscation.OBFUSCATION_LOOP
-    return json.dumps({'running': loop.running, 'total_sent': loop.total_sent, 'last_batch': loop.last_batch}, indent=2, ensure_ascii=False)
+    return json.dumps({
+        'running': loop.running,
+        'total_sent': loop.total_sent,
+        'last_batch': loop.last_batch[-5:] if loop.last_batch else [],
+    }, indent=2, ensure_ascii=False)
 
 
-def run_autopilot(seed_dir, data_dir, name, email, mail_user='', password='', smtp_host='', include_international=False):
+def run_autopilot(seed_dir, data_dir, name, email, mail_user='', password='', smtp_host='', include_international=False, obf_loop=True):
     import os
     engine.ROOT = Path(seed_dir)
     engine.DATA_ROOT = Path(data_dir)
@@ -56,6 +70,7 @@ def run_autopilot(seed_dir, data_dir, name, email, mail_user='', password='', sm
 
     import autopilot
     import data_rights_center as center
+    import real_obfuscation
 
     if name.strip() and email.strip():
         center.configure_profile(name=name.strip(), email=email.strip(), place='eu')
@@ -70,7 +85,9 @@ def run_autopilot(seed_dir, data_dir, name, email, mail_user='', password='', sm
         auto_imap=bool(pw),
         smtp_password=pw,
     )
-    autopilot.AUTOPILOT.start_background(
+    if obf_loop:
+        report['pillars']['obfuscation']['loop'] = real_obfuscation.OBFUSCATION_LOOP.start(interval_seconds=15.0, batch_size=2)
+    bg = autopilot.AUTOPILOT.start_background(
         interval_seconds=900,
         dns_choice='keep',
         include_international=bool(include_international),
@@ -78,7 +95,26 @@ def run_autopilot(seed_dir, data_dir, name, email, mail_user='', password='', sm
         auto_imap=bool(pw),
         smtp_password=pw,
     )
+    report['background_daemon'] = bg
     return json.dumps(report, indent=2, ensure_ascii=False)
+
+
+def stop_autopilot():
+    import autopilot
+    import real_obfuscation
+    return json.dumps({
+        'autopilot': autopilot.AUTOPILOT.stop_background(),
+        'obfuscation_loop': real_obfuscation.OBFUSCATION_LOOP.stop(),
+    }, indent=2, ensure_ascii=False)
+
+
+def autopilot_status():
+    import autopilot
+    import real_obfuscation
+    return json.dumps({
+        'autopilot': autopilot.AUTOPILOT.status(),
+        'obfuscation_loop': {'running': real_obfuscation.OBFUSCATION_LOOP.running, 'total_sent': real_obfuscation.OBFUSCATION_LOOP.total_sent},
+    }, indent=2, ensure_ascii=False)
 
 
 def benchmark():

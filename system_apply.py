@@ -252,6 +252,7 @@ def apply_dns(choice: str = 'adguard-public', primary: str = '', secondary: str 
         return {'applied': False, 'message': 'Bestehender DNS wurde unverändert beibehalten.', 'plan': plan}
 
     ipv4_servers = [s for s in plan['servers'] if ':' not in s]
+    ipv6_servers = [s for s in plan['servers'] if ':' in s]
     if not ipv4_servers:
         raise ValueError('Keine gültige IPv4-DNS-Adresse für die Systemkonfiguration.')
 
@@ -259,13 +260,16 @@ def apply_dns(choice: str = 'adguard-public', primary: str = '', secondary: str 
         conn = _active_nm_connection()
         if not conn:
             raise RuntimeError('Keine aktive NetworkManager-Verbindung (LAN/WLAN) gefunden.')
-        mod = _run_elevated(['nmcli', 'connection', 'modify', conn, 'ipv4.dns', ' '.join(ipv4_servers), 'ipv4.ignore-auto-dns', 'yes'])
+        args = ['nmcli', 'connection', 'modify', conn, 'ipv4.dns', ' '.join(ipv4_servers), 'ipv4.ignore-auto-dns', 'yes']
+        if ipv6_servers:
+            args += ['ipv6.dns', ' '.join(ipv6_servers), 'ipv6.ignore-auto-dns', 'yes']
+        mod = _run_elevated(args)
         if mod.returncode != 0:
             raise RuntimeError(mod.stderr.strip() or mod.stdout.strip() or 'nmcli modify fehlgeschlagen')
         up = _run_elevated(['nmcli', 'connection', 'up', conn])
         if up.returncode != 0:
             raise RuntimeError(up.stderr.strip() or up.stdout.strip() or 'nmcli up fehlgeschlagen')
-        return {'applied': True, 'connection': conn, 'servers': ipv4_servers, 'message': f'DNS auf {conn} umgestellt.'}
+        return {'applied': True, 'connection': conn, 'servers': ipv4_servers + ipv6_servers, 'message': f'DNS auf {conn} umgestellt.'}
 
     if sys_name == 'windows':
         iface = _active_windows_interface()
@@ -276,7 +280,12 @@ def apply_dns(choice: str = 'adguard-public', primary: str = '', secondary: str 
             raise RuntimeError(r1.stderr.strip() or r1.stdout.strip() or 'netsh set dns fehlgeschlagen')
         if len(ipv4_servers) > 1:
             _run_elevated(['netsh', 'interface', 'ipv4', 'add', 'dnsservers', f'name={iface}', ipv4_servers[1], 'index=2'])
-        return {'applied': True, 'connection': iface, 'servers': ipv4_servers, 'message': f'DNS auf {iface} umgestellt.'}
+        if ipv6_servers:
+            _run_elevated(['netsh', 'interface', 'ipv6', 'set', 'dnsservers', f'name={iface}', 'static', ipv6_servers[0], 'primary'])
+            if len(ipv6_servers) > 1:
+                _run_elevated(['netsh', 'interface', 'ipv6', 'add', 'dnsservers', f'name={iface}', ipv6_servers[1], 'index=2'])
+        subprocess.run(['ipconfig', '/flushdns'], capture_output=True, check=False, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        return {'applied': True, 'connection': iface, 'servers': ipv4_servers + ipv6_servers, 'message': f'DNS auf {iface} umgestellt.'}
 
     if sys_name == 'darwin':
         services = _active_macos_services()
@@ -298,7 +307,7 @@ def reset_dns() -> dict:
         conn = _active_nm_connection()
         if not conn:
             raise RuntimeError('Keine aktive NetworkManager-Verbindung gefunden.')
-        mod = _run_elevated(['nmcli', 'connection', 'modify', conn, 'ipv4.dns', '', 'ipv4.ignore-auto-dns', 'no'])
+        mod = _run_elevated(['nmcli', 'connection', 'modify', conn, 'ipv4.dns', '', 'ipv4.ignore-auto-dns', 'no', 'ipv6.dns', '', 'ipv6.ignore-auto-dns', 'no'])
         if mod.returncode != 0:
             raise RuntimeError(mod.stderr.strip() or mod.stdout.strip() or 'nmcli reset fehlgeschlagen')
         _run_elevated(['nmcli', 'connection', 'up', conn])
@@ -311,6 +320,8 @@ def reset_dns() -> dict:
         res = _run_elevated(['netsh', 'interface', 'ipv4', 'set', 'dnsservers', f'name={iface}', 'dhcp'])
         if res.returncode != 0:
             raise RuntimeError(res.stderr.strip() or res.stdout.strip() or 'netsh reset fehlgeschlagen')
+        _run_elevated(['netsh', 'interface', 'ipv6', 'set', 'dnsservers', f'name={iface}', 'dhcp'])
+        subprocess.run(['ipconfig', '/flushdns'], capture_output=True, check=False, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         return {'reset': True, 'connection': iface, 'message': f'DNS auf {iface} auf DHCP zurückgesetzt.'}
 
     if sys_name == 'darwin':
@@ -377,13 +388,16 @@ def _write_hosts(new_text: str) -> None:
             proc = _run_elevated(['install', '-m', '644', tmp_path, path])
             if proc.returncode != 0:
                 raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or 'Hosts-Aktualisierung fehlgeschlagen')
-            if sys_name == 'darwin':
+            if sys_name == 'linux' and shutil.which('resolvectl'):
+                subprocess.run(['resolvectl', 'flush-caches'], capture_output=True, check=False)
+            elif sys_name == 'darwin':
                 _run_elevated(['dscacheutil', '-flushcache'])
         elif sys_name == 'windows':
             try:
                 with open(path, 'w', encoding='utf-8') as fh:
                     fh.write(new_text)
             except PermissionError:
+                _run_elevated(['cmd', '/c', f'attrib -R "{path}" & copy /Y "{tmp_path}" "{path}"'])
                 proc = _run_elevated(['cmd', '/c', 'copy', '/Y', tmp_path, path])
                 if proc.returncode != 0:
                     raise RuntimeError('Hosts-Aktualisierung unter Windows erfordert Administrator-Rechte.')
@@ -415,17 +429,20 @@ def build_hosts_block(domains: list[str] | tuple[str, ...], per_line: int = 1, i
     return '\n'.join(lines) + '\n'
 
 
-def apply_telemetry_block(fetch_lists: bool = True) -> dict:
+def apply_telemetry_block(fetch_lists: bool = True, profile: str = 'auto') -> dict:
     """Sinkhole data-broker, AdGuard, HaGeZi & OS telemetry domains in the system hosts file."""
     path = _hosts_path()
-    domains = collect_telemetry_domains(fetch_lists=fetch_lists)
+    sys_name = _sys()
+    chosen = ('balanced' if sys_name == 'windows' else 'maximal') if profile == 'auto' else profile
+    limit = 25_000 if chosen == 'balanced' else 120_000
+    domains = collect_telemetry_domains(fetch_lists=fetch_lists, max_domains=limit)
     with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         base = _strip_block(fh.read())
-    per_line = 8 if _sys() == 'windows' else 1
+    per_line = 9 if sys_name == 'windows' else 1
     include_ipv6 = len(domains) <= 500
     block_text = build_hosts_block(domains, per_line=per_line, include_ipv6=include_ipv6)
     _write_hosts(base + '\n' + block_text)
-    return {'active': True, 'domains_blocked': len(domains), 'hosts_path': path}
+    return {'active': True, 'profile': chosen, 'domains_blocked': len(domains), 'hosts_path': path}
 
 
 def reset_telemetry_block() -> dict:
