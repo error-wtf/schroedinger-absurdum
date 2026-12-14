@@ -111,3 +111,103 @@ def reset_dns() -> dict:
             'observed': current_dns_summary(),
         }
     raise RuntimeError(f'Automatisches Zurücksetzen wird auf {sys_name} nicht direkt ausgeführt.')
+
+
+HOSTS_BEGIN = '# BEGIN SCHROEDINGER TELEMETRY BLOCK'
+HOSTS_END = '# END SCHROEDINGER TELEMETRY BLOCK'
+BROKER_TELEMETRY_DOMAINS = (
+    'doubleclick.net', 'googlesyndication.com', 'google-analytics.com', 'googletagmanager.com',
+    'scorecardresearch.com', 'criteo.com', 'criteo.net', 'taboola.com', 'outbrain.com',
+    'adnxs.com', 'rubiconproject.com', 'pubmatic.com', 'openx.net', 'casalemedia.com',
+    'demdex.net', 'omtrdc.net', 'rlcdn.com', 'bluekai.com', 'exelator.com', 'krxd.net',
+    'quantserve.com', 'liveramp.com', 'tapad.com', 'lotame.com', 'crwdcntrl.net',
+    'eyeota.net', 'sharethrough.com', 'teads.tv', 'triplelift.com', 'adsrvr.org',
+    'bidswitch.net', 'mathtag.com', 'nexac.com', 'acxiom-online.com',
+    'telemetry.mozilla.org', 'incoming.telemetry.mozilla.org',
+    'vortex.data.microsoft.com', 'settings-win.data.microsoft.com',
+)
+
+
+def _hosts_path() -> str:
+    return r'C:\Windows\System32\drivers\etc\hosts' if platform.system().lower() == 'windows' else '/etc/hosts'
+
+
+def telemetry_status() -> dict:
+    """Check whether the SCHRÖDINGER broker/telemetry block is active in the system hosts file."""
+    path = _hosts_path()
+    try:
+        with open(path, 'r', encoding='utf-8', errors='replace') as fh:
+            text = fh.read()
+        active = HOSTS_BEGIN in text and HOSTS_END in text
+        return {'active': active, 'hosts_path': path, 'domains_count': len(BROKER_TELEMETRY_DOMAINS)}
+    except OSError as exc:
+        return {'active': False, 'hosts_path': path, 'error': str(exc)}
+
+
+def _strip_block(text: str) -> str:
+    lines = text.splitlines()
+    out, inside = [], False
+    for line in lines:
+        if line.strip() == HOSTS_BEGIN:
+            inside = True
+            continue
+        if line.strip() == HOSTS_END:
+            inside = False
+            continue
+        if not inside:
+            out.append(line)
+    return '\n'.join(out).rstrip() + '\n'
+
+
+def apply_telemetry_block() -> dict:
+    """Sinkhole known data-broker & tracker telemetry domains in the system hosts file."""
+    import tempfile
+    path = _hosts_path()
+    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
+        base = _strip_block(fh.read())
+    block_lines = [HOSTS_BEGIN]
+    for dom in BROKER_TELEMETRY_DOMAINS:
+        block_lines.append(f'0.0.0.0 {dom}')
+        block_lines.append(f':: {dom}')
+    block_lines.append(HOSTS_END)
+    new_text = base + '\n' + '\n'.join(block_lines) + '\n'
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', delete=False) as tmp:
+        tmp.write(new_text)
+        tmp_path = tmp.name
+    try:
+        if platform.system().lower() == 'linux':
+            proc = _run_elevated(['install', '-m', '644', tmp_path, path])
+            if proc.returncode != 0:
+                raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or 'Hosts-Aktualisierung fehlgeschlagen')
+        else:
+            raise RuntimeError('Direktes Schreiben in hosts wird auf diesem System nicht automatisch ausgeführt.')
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+    return {'active': True, 'domains_blocked': len(BROKER_TELEMETRY_DOMAINS), 'hosts_path': path}
+
+
+def reset_telemetry_block() -> dict:
+    """Remove only the SCHRÖDINGER telemetry block from the system hosts file."""
+    import tempfile
+    path = _hosts_path()
+    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
+        new_text = _strip_block(fh.read())
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', delete=False) as tmp:
+        tmp.write(new_text)
+        tmp_path = tmp.name
+    try:
+        if platform.system().lower() == 'linux':
+            proc = _run_elevated(['install', '-m', '644', tmp_path, path])
+            if proc.returncode != 0:
+                raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or 'Hosts-Zurücksetzen fehlgeschlagen')
+        else:
+            raise RuntimeError('Direktes Zurücksetzen wird auf diesem System nicht automatisch ausgeführt.')
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+    return {'active': False, 'hosts_path': path}

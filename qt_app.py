@@ -149,14 +149,16 @@ class AutopilotWorker(QThread):
 
     def run(self):
         try:
-            self.progress.emit(15, '1/4 Prevention: DNS-Konfiguration prüfen...')
+            self.progress.emit(15, '1/4 Prevention: DNS & Broker-Telemetrie prüfen...')
             if self.params.get('apply_dns') and self.params.get('dns_choice') not in ('keep', 'skip'):
                 system_apply.apply_dns(
                     self.params['dns_choice'],
                     self.params.get('dns_primary', ''),
                 )
+            if self.params.get('block_telemetry'):
+                system_apply.apply_telemetry_block()
 
-            self.progress.emit(35, '2/4 Obfuscation: Personas aktivieren...')
+            self.progress.emit(35, '2/4 Obfuscation: Personas & Loop aktivieren...')
             name = self.params.get('name', '').strip()
             email = self.params.get('email', '').strip()
             if name and email:
@@ -173,6 +175,11 @@ class AutopilotWorker(QThread):
                 auto_imap=bool(self.params.get('auto_imap')),
                 smtp_password=self.params.get('password', ''),
             )
+            if self.params.get('obf_loop'):
+                import real_obfuscation
+                report['pillars']['obfuscation']['loop'] = real_obfuscation.OBFUSCATION_LOOP.start(
+                    interval_seconds=6.0, batch_size=2
+                )
             if self.params.get('background'):
                 autopilot.AUTOPILOT.start_background(
                     interval_seconds=900,
@@ -342,12 +349,15 @@ class MainWindow(QMainWindow):
         self.auto_dns.addItem('AdGuard Family Protection', 'adguard-family')
         l2.addWidget(self.auto_dns)
         self.chk_apply_dns = QCheckBox('System-DNS jetzt direkt umstellen (fragt OS-Passwort)')
+        self.chk_telemetry = QCheckBox('Broker- & Tracker-Telemetrie auf System deaktivieren')
+        self.chk_obf_loop = QCheckBox('Obfuscation dauerhaft im Loop laufen lassen')
+        self.chk_obf_loop.setChecked(True)
         self.chk_international = QCheckBox('Maximale Löschung: Auch internationale Datenbroker einbeziehen')
         self.chk_send = QCheckBox('Erstellte Entwürfe automatisch per SMTP senden')
         self.chk_imap = QCheckBox('Broker-Antworten per Read-Only IMAP prüfen')
         self.chk_bg = QCheckBox('Hintergrund-Autopilot aktiv halten (Fristen & Erinnerungen)')
         self.chk_bg.setChecked(True)
-        for cb in (self.chk_apply_dns, self.chk_international, self.chk_send, self.chk_imap, self.chk_bg):
+        for cb in (self.chk_apply_dns, self.chk_telemetry, self.chk_obf_loop, self.chk_international, self.chk_send, self.chk_imap, self.chk_bg):
             l2.addWidget(cb)
         l2.addStretch()
         cols.addWidget(c2)
@@ -406,6 +416,17 @@ class MainWindow(QMainWindow):
         row.addWidget(b_reset)
         row.addWidget(b_refresh)
         l.addLayout(row)
+
+        tel_row = QHBoxLayout()
+        b_tel_on = QPushButton('Broker-Telemetrie deaktivieren (Hosts-Block)')
+        b_tel_on.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
+        b_tel_on.clicked.connect(self.enable_telemetry_block)
+        b_tel_off = QPushButton('Telemetrie-Block aufheben')
+        b_tel_off.clicked.connect(self.disable_telemetry_block)
+        tel_row.addWidget(b_tel_on)
+        tel_row.addWidget(b_tel_off)
+        tel_row.addStretch()
+        l.addLayout(tel_row)
         lay.addWidget(c)
 
         self.dns_status_box = QTextEdit()
@@ -424,16 +445,18 @@ class MainWindow(QMainWindow):
         lay.addWidget(hdr)
 
         row = QHBoxLayout()
-        b_real = QPushButton('Echte Obfuscation starten (reale Web-Anfragen)')
-        b_real.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
+        b_loop_on = QPushButton('Obfuscation-Loop starten')
+        b_loop_on.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
+        b_loop_on.clicked.connect(self.start_obf_loop)
+        b_loop_off = QPushButton('Loop stoppen')
+        b_loop_off.setStyleSheet('background-color: #3d1e1e; color: #ffb4ae; border: 1px solid #692c2c;')
+        b_loop_off.clicked.connect(self.stop_obf_loop)
+        b_real = QPushButton('Einzelne Runde senden')
         b_real.clicked.connect(self.run_real_obfuscation)
-        b_sample = QPushButton('Nur Persona-Vorschau')
-        b_sample.clicked.connect(self.load_persona_sample)
-        b_browser = QPushButton('Isolierten Browser öffnen (ohne Cookies)')
+        b_browser = QPushButton('Isolierten Browser öffnen')
         b_browser.clicked.connect(self.open_isolated_browser)
-        row.addWidget(b_real)
-        row.addWidget(b_sample)
-        row.addWidget(b_browser)
+        for b in (b_loop_on, b_loop_off, b_real, b_browser):
+            row.addWidget(b)
         row.addStretch()
         lay.addLayout(row)
 
@@ -532,6 +555,49 @@ class MainWindow(QMainWindow):
         self.refresh_cases()
         QMessageBox.information(self, 'Art. 77 Eskalation', f'Beschwerde-Entwürfe erstellt: {len(created)}')
 
+    def start_obf_loop(self):
+        import real_obfuscation
+        from PySide6.QtCore import QTimer
+        res = real_obfuscation.OBFUSCATION_LOOP.start(interval_seconds=5.0, batch_size=2)
+        self.persona_box.setPlainText('Obfuscation-Loop gestartet (alle 5s reale Anfragen)...\n' + json.dumps(res, indent=2))
+        if not hasattr(self, '_obf_timer'):
+            self._obf_timer = QTimer(self)
+            self._obf_timer.timeout.connect(self._poll_obf_loop)
+        self._obf_timer.start(2000)
+
+    def _poll_obf_loop(self):
+        import real_obfuscation
+        loop = real_obfuscation.OBFUSCATION_LOOP
+        if not loop.running:
+            if hasattr(self, '_obf_timer'):
+                self._obf_timer.stop()
+            return
+        self.persona_box.setPlainText(
+            f'Obfuscation-Loop AKTIV · Bisher gesendet: {loop.total_sent}\n\n'
+            + json.dumps(loop.last_batch, indent=2, ensure_ascii=False)
+        )
+
+    def stop_obf_loop(self):
+        import real_obfuscation
+        res = real_obfuscation.OBFUSCATION_LOOP.stop()
+        if hasattr(self, '_obf_timer'):
+            self._obf_timer.stop()
+        self.persona_box.append('\nObfuscation-Loop gestoppt: ' + json.dumps(res))
+
+    def enable_telemetry_block(self):
+        try:
+            res = system_apply.apply_telemetry_block()
+            self.dns_status_box.setPlainText(json.dumps(res, indent=2, ensure_ascii=False))
+        except Exception as exc:
+            QMessageBox.warning(self, 'Telemetrie-Block', str(exc))
+
+    def disable_telemetry_block(self):
+        try:
+            res = system_apply.reset_telemetry_block()
+            self.dns_status_box.setPlainText(json.dumps(res, indent=2, ensure_ascii=False))
+        except Exception as exc:
+            QMessageBox.warning(self, 'Telemetrie-Block', str(exc))
+
     def run_real_obfuscation(self):
         self.persona_box.setPlainText('Sende reale Obfuscation-Anfragen über Personas...')
         self.obf_worker = ObfuscationWorker(count=6)
@@ -556,6 +622,8 @@ class MainWindow(QMainWindow):
             'password': self.auto_pass.text(),
             'dns_choice': self.auto_dns.currentData(),
             'apply_dns': self.chk_apply_dns.isChecked(),
+            'block_telemetry': self.chk_telemetry.isChecked(),
+            'obf_loop': self.chk_obf_loop.isChecked(),
             'include_international': self.chk_international.isChecked(),
             'auto_send': self.chk_send.isChecked(),
             'auto_imap': self.chk_imap.isChecked(),
@@ -577,12 +645,15 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, 'Autopilot', err)
 
     def stop_autopilot(self):
+        import real_obfuscation
         autopilot.AUTOPILOT.stop_background()
+        real_obfuscation.OBFUSCATION_LOOP.stop()
         self.progress_bar.setValue(0)
-        self.auto_log.append('Hintergrund-Autopilot gestoppt.')
+        self.auto_log.append('Hintergrund-Autopilot & Obfuscation-Loop gestoppt.')
 
     def refresh_dns(self):
-        self.dns_status_box.setPlainText(json.dumps(system_apply.current_dns_summary(), indent=2, ensure_ascii=False))
+        payload = {'dns': system_apply.current_dns_summary(), 'telemetry_block': system_apply.telemetry_status()}
+        self.dns_status_box.setPlainText(json.dumps(payload, indent=2, ensure_ascii=False))
 
     def apply_system_dns(self):
         try:
