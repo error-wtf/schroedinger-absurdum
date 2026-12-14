@@ -436,8 +436,11 @@ def apply_telemetry_block(fetch_lists: bool = True, profile: str = 'auto') -> di
     chosen = ('balanced' if sys_name == 'windows' else 'maximal') if profile == 'auto' else profile
     limit = 25_000 if chosen == 'balanced' else 120_000
     domains = collect_telemetry_domains(fetch_lists=fetch_lists, max_domains=limit)
-    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
-        base = _strip_block(fh.read())
+    if os.path.exists(path):
+        with open(path, 'r', encoding='utf-8', errors='replace') as fh:
+            base = _strip_block(fh.read())
+    else:
+        base = '127.0.0.1 localhost\n'
     per_line = 9 if sys_name == 'windows' else 1
     include_ipv6 = len(domains) <= 500
     block_text = build_hosts_block(domains, per_line=per_line, include_ipv6=include_ipv6)
@@ -448,7 +451,52 @@ def apply_telemetry_block(fetch_lists: bool = True, profile: str = 'auto') -> di
 def reset_telemetry_block() -> dict:
     """Remove only the SCHRÖDINGER telemetry block from the system hosts file."""
     path = _hosts_path()
+    if not os.path.exists(path):
+        return {'active': False, 'hosts_path': path}
     with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         new_text = _strip_block(fh.read())
     _write_hosts(new_text)
     return {'active': False, 'hosts_path': path}
+
+
+def apply_ufw_telemetry_block(max_ips: int = 40) -> dict:
+    """Block resolved data-broker & telemetry IPs via UFW outbound rules on Linux."""
+    if _sys() != 'linux' or not shutil.which('ufw'):
+        raise RuntimeError('UFW ist nur unter Linux mit installiertem ufw verfügbar.')
+    import socket
+    ips: list[str] = []
+    seen: set[str] = set()
+    for dom in BROKER_TELEMETRY_DOMAINS:
+        if len(ips) >= max_ips:
+            break
+        try:
+            for info in socket.getaddrinfo(dom, None, socket.AF_INET, socket.SOCK_STREAM):
+                ip = info[4][0]
+                if ip and ip not in seen and not ip.startswith(('127.', '0.', '10.', '192.168.')):
+                    seen.add(ip)
+                    ips.append(ip)
+                    break
+        except OSError:
+            continue
+    if not ips:
+        raise RuntimeError('Keine Broker-IPs für UFW-Regeln aufgelöst.')
+    script = '; '.join(f'ufw deny out to {ip} comment schroedinger-telemetry' for ip in ips)
+    res = _run_elevated(['sh', '-c', script])
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or res.stdout.strip() or 'UFW-Regeln fehlgeschlagen')
+    return {'active': True, 'backend': 'ufw', 'ips_blocked': len(ips), 'ips': ips}
+
+
+def reset_ufw_telemetry_block() -> dict:
+    """Remove only SCHRÖDINGER UFW telemetry rules on Linux."""
+    if _sys() != 'linux' or not shutil.which('ufw'):
+        raise RuntimeError('UFW ist nur unter Linux mit installiertem ufw verfügbar.')
+    cmd = (
+        "ufw status numbered | grep 'schroedinger-telemetry' | "
+        "sed -E 's/^\\[ *([0-9]+)\\].*/\\1/' | sort -rn | "
+        "xargs -r -I{} sh -c 'yes | ufw delete {}'"
+    )
+    res = _run_elevated(['sh', '-c', cmd])
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or res.stdout.strip() or 'UFW-Reset fehlgeschlagen')
+    return {'active': False, 'backend': 'ufw'}

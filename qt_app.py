@@ -446,6 +446,7 @@ class MainWindow(QMainWindow):
         self.hosts_profile.addItem('OS-Optimiert (Windows 25k kompakt / Linux 120k maximal)', 'auto')
         self.hosts_profile.addItem('Schnell / Ausgewogen (25.000 Domains)', 'balanced')
         self.hosts_profile.addItem('Maximal (120.000 Domains — AdGuard + HaGeZi + StevenBlack)', 'maximal')
+        self.hosts_profile.addItem('UFW Firewall-Block (Linux ohne /etc/hosts)', 'ufw')
         tel_row.addWidget(self.hosts_profile)
         b_tel_on = QPushButton('Broker- & AdGuard-Telemetrie blocken (Hosts)')
         b_tel_on.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
@@ -627,11 +628,6 @@ class MainWindow(QMainWindow):
             self.chk_send.setChecked(True)
             self.chk_imap.setChecked(True)
 
-    def escalate_cases(self):
-        created = center.escalate_overdue_and_refused()
-        self.refresh_cases()
-        QMessageBox.information(self, 'Art. 77 Eskalation', f'Beschwerde-Entwürfe erstellt: {len(created)}')
-
     def start_obf_loop(self):
         import real_obfuscation
         from PySide6.QtCore import QTimer
@@ -662,19 +658,22 @@ class MainWindow(QMainWindow):
         self.persona_box.append('\nObfuscation-Loop gestoppt: ' + json.dumps(res))
 
     def enable_telemetry_block(self):
-        try:
-            prof = self.hosts_profile.currentData() if hasattr(self, 'hosts_profile') else 'auto'
-            res = system_apply.apply_telemetry_block(profile=prof or 'auto')
-            self.dns_status_box.setPlainText(json.dumps(res, indent=2, ensure_ascii=False))
-        except Exception as exc:
-            QMessageBox.warning(self, 'Telemetrie-Block', str(exc))
+        prof = (self.hosts_profile.currentData() if hasattr(self, 'hosts_profile') else 'auto') or 'auto'
+        self.dns_status_box.setPlainText(f'Aktiviere Telemetrie-Block ({prof})...')
+        fn = system_apply.apply_ufw_telemetry_block if prof == 'ufw' else (lambda: system_apply.apply_telemetry_block(profile=prof))
+        self._tel_worker = CallableWorker(fn)
+        self._tel_worker.finished_obj.connect(lambda res: self.dns_status_box.setPlainText(json.dumps(res, indent=2, ensure_ascii=False)))
+        self._tel_worker.failed.connect(lambda m: QMessageBox.warning(self, 'Telemetrie-Block', m))
+        self._tel_worker.start()
 
     def disable_telemetry_block(self):
-        try:
-            res = system_apply.reset_telemetry_block()
-            self.dns_status_box.setPlainText(json.dumps(res, indent=2, ensure_ascii=False))
-        except Exception as exc:
-            QMessageBox.warning(self, 'Telemetrie-Block', str(exc))
+        prof = (self.hosts_profile.currentData() if hasattr(self, 'hosts_profile') else 'auto') or 'auto'
+        self.dns_status_box.setPlainText('Hebe Telemetrie-Block auf...')
+        fn = system_apply.reset_ufw_telemetry_block if prof == 'ufw' else system_apply.reset_telemetry_block
+        self._tel_worker = CallableWorker(fn)
+        self._tel_worker.finished_obj.connect(lambda res: self.dns_status_box.setPlainText(json.dumps(res, indent=2, ensure_ascii=False)))
+        self._tel_worker.failed.connect(lambda m: QMessageBox.warning(self, 'Telemetrie-Block', m))
+        self._tel_worker.start()
 
     def run_real_obfuscation(self):
         self.persona_box.setPlainText('Sende reale Obfuscation-Anfragen über Personas...')
