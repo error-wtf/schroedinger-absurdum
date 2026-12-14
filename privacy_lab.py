@@ -6,6 +6,13 @@ from privacy_audit import mutual_information
 
 K=8
 
+
+def dilution_share(real_records: int, synthetic_records: int) -> float:
+    """Theoretical dilution ratio q = N_real / (N_real + N_synthetic)."""
+    if real_records < 0 or synthetic_records < 0 or (real_records == 0 and synthetic_records == 0):
+        raise ValueError('record counts must be non-negative and not both zero')
+    return real_records / (real_records + synthetic_records)
+
 def population(seed, n, events):
     rng=random.Random(seed)
     return [(label, [label if rng.random()<.65 else rng.randrange(K) for _ in range(events)]) for label in (rng.randrange(K) for _ in range(n))]

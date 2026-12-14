@@ -44,7 +44,9 @@ FILES = (
     'version.py', 'runtime_control.py', 'dns_probe.py', 'dns_encrypted.py', 'requirements-dns.lock',
     'shield.py', 'shield_hosts.py', 'shield_discovery.py', 'shield_setup.py', 'shield_ui.py', 'shield_worker.py',
     'benchmark.py', 'fetch_snapshot.py', 'persona_mcp.py', 'persona_sources.py', 'source_feed.py',
-    'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'snapshot_updates.py',
+    'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'data_rights_center.py', 'data_rights_mcp.py',
+    'data_rights_ui.py', 'wizard_ui.py', 'data_rights_core/*.py', 'data_rights_core/LICENSE.MIT',
+    'data_rights_core/data/*.json', 'snapshot_updates.py',
     'snapshot_verify.py', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json',
     'persona_axes.json', 'benchmark_report.json', 'privacy_lab_report.json', 'denylist.txt',
     'requirements-benchmark.txt', 'requirements-maintenance.txt', 'requirements-mcp.txt', 'requirements-mcp.lock',
@@ -86,7 +88,9 @@ CORE_FILES = (*PERSONA_FILES, *PERSONA_DOCS, *PERSONA_CLIENT, 'README.md', 'READ
               'install_check.py', 'platform_support.py', 'dns_probe.py', 'dns_encrypted.py', 'requirements-dns.lock',
               'DNS_DIAGNOSTICS.md', 'benchmark.py', 'privacy_lab.py', 'privacy_audit.py',
               'observable.py', 'observable_queries.json', 'sensitivity_policy.json', 'persona_axes.json',
-              'data_rights.py', 'denylist.txt', 'persona_sources.py', 'source_feed.py', 'snapshot_verify.py',
+              'data_rights.py', 'data_rights_center.py', 'data_rights_mcp.py', 'data_rights_ui.py', 'wizard_ui.py',
+              'data_rights_core/*.py', 'data_rights_core/LICENSE.MIT', 'data_rights_core/data/*.json',
+              'denylist.txt', 'persona_sources.py', 'source_feed.py', 'snapshot_verify.py',
               'snapshot_updates.py', 'fetch_snapshot.py', 'weekly_worker.py', 'requirements-benchmark.txt',
               'requirements-maintenance.txt', 'requirements-mcp.txt', 'requirements-mcp.lock', *CORPUS)
 

@@ -18,3 +18,10 @@ Eingehende Häufigkeit, geschätzte Erkennbarkeit, Positivliste, Wiederholung
 und lexikalische Natürlichkeit wirken als weitere Terme. Natürlichkeit
 nutzt Vokabularabdeckung und Länge. Eine semantische oder sprachliche
 Validierung anhand echter Suchdaten ist noch offen.
+
+## Verdünnungsmodell und unabhängige Forschungsinspiration
+
+Neben **FrankOS** dokumentiert das Privacy Research Lab auch das im November 2026 vorgestellte Projekt von **Sogen Handa** (~600 Mio. synthetische Datensätze als wirtschaftliches Gegengewicht zu gestohlenen Datensätzen):
+- **Theoretischer Mischungsanteil:** `q = N_real / (N_real + N_synthetisch)` (z. B. `q = 0,5` bei gleicher Anzahl echter und synthetischer Datensätze). Dieses einfache Mischungsmodell berücksichtigt weder Erkennbarkeit noch Filtermechanismen oder reale Marktpreise.
+- **Informationstheoretische Perspektive für SCHRÖDINGER:** Maßgeblich für kommerzielles Profiling ist die gegenseitige Information `I(X; Y) = H(X) - H(X | Y)` zwischen tatsächlicher Identität `X` und beobachtbarem Datenprofil `Y`.
+- Quellen: [Tom's Hardware](https://www.tomshardware.com/tech-industry/cyber-security/japanese-artist-creates-600-million-fake-records-with-ai-to-poison-the-well-of-stolen-data-sold-online-spoof-database-hosted-on-deliberately-flimsy-website-envision-every-country-having-fictional-information-in-the-future), [TechRadar](https://www.techradar.com/pro/security/flood-cybercriminals-out-of-the-system-japanese-artist-baits-hackers-with-600-million-fake-personal-records-hosted-on-a-vulnerable-website-to-devalue-stolen-data), [TechSpot](https://www.techspot.com/news/114827-japanese-developer-creates-deliberately-vulnerable-website-filled-600.html).

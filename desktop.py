@@ -29,20 +29,32 @@ def show_json(value):
 
 class Desktop:
     def __init__(self, window):
+        import os
         self.window = window
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.job = None
         self.buttons = []
         window.title('SCHRÖDINGER ABSURDUM')
-        window.geometry('790x580')
-        window.minsize(520, 400)
+        window.geometry('920x660')
+        window.minsize(640, 480)
         window.configure(background=BG)
         window.protocol('WM_DELETE_WINDOW', self.close)
-        tk.Label(window, text='SCHRÖDINGER ABSURDUM', bg=BG, fg=ACCENT,
-                 font=('TkDefaultFont', 23, 'bold')).pack(anchor='w', padx=26, pady=(23, 12))
+        header = tk.Frame(window, bg=BG)
+        header.pack(fill='x', padx=26, pady=(20, 8))
+        tk.Label(header, text='SCHRÖDINGER ABSURDUM', bg=BG, fg=ACCENT,
+                 font=('TkDefaultFont', 22, 'bold')).pack(side='left')
+        tk.Label(header, text='WHO ARE YOU? · ERROR.WTF', bg=BG, fg=TEXT,
+                 font=('TkDefaultFont', 10)).pack(side='right', pady=(8, 0))
+
+        pillars = tk.Frame(window, bg=BG)
+        pillars.pack(fill='x', padx=24, pady=(0, 10))
+        self.add_button(pillars, 'Ersteinrichtung (Wizard)', self.wizard)
+        self.add_button(pillars, '1. Prevention: Privacy / DNS', self.privacy_center)
+        self.add_action(pillars, '2. Obfuscation: Personas', sample)
+        self.add_button(pillars, '3. & 4. Erasure & Enforcement: Data Rights Center', self.data_rights_center)
+
         actions = tk.Frame(window, bg=BG)
-        actions.pack(fill='x', padx=24, pady=(0, 15))
-        self.add_action(actions, 'Personas erzeugen', sample)
+        actions.pack(fill='x', padx=24, pady=(0, 8))
         self.add_action(actions, 'Privacy Lab starten', lambda: show_json(privacy_lab.run(42, 1000)))
         self.add_action(actions, 'DSGVO-Auskunft', lambda: data_rights.render('auskunft'))
         for name, run in (('Persona Studio', self.studio), ('Quellen', self.sources)):
@@ -50,7 +62,7 @@ class Desktop:
         privacy = tk.Frame(window, bg=BG)
         privacy.pack(fill='x', padx=24, pady=(0, 12))
         self.add_button(privacy, 'Persona Snapshot Manager', self.snapshots)
-        self.add_button(privacy, 'Privacy Center / DNS Setup', self.privacy_center)
+        self.add_button(privacy, 'Isolierter Browser', self.isolated_browser)
         self.add_button(privacy, 'Lokaler Betrieb', self.runtime_panel)
         panel = tk.Frame(window, bg=PANEL)
         panel.pack(fill='both', expand=True, padx=26, pady=(0, 14))
@@ -61,8 +73,15 @@ class Desktop:
                               font=('TkDefaultFont', 12), state='disabled')
         self.output.pack(fill='both', expand=True)
         scrollbar.configure(command=self.output.yview)
-        self.status = tk.StringVar(value='')
+        self.status = tk.StringVar(value='PREVENT · OBFUSCATE · ERASE · ENFORCE — Lokal & offline-fähig')
         tk.Label(window, textvariable=self.status, bg=BG, fg=TEXT).pack(anchor='w', padx=26, pady=(0, 12))
+        if not os.environ.get('SCHROEDINGER_NO_WIZARD'):
+            try:
+                import data_rights_center
+                if not data_rights_center.load_wizard_config().get('completed'):
+                    window.after(200, self.wizard)
+            except Exception:
+                pass
 
     def add_button(self, parent, label, action):
         button = ttk.Button(parent, text=label, command=action)
@@ -85,6 +104,33 @@ class Desktop:
         from shield_ui import PrivacyCenter
 
         PrivacyCenter(self.window)
+
+    def wizard(self):
+        from wizard_ui import FirstRunWizard
+
+        FirstRunWizard(self.window)
+
+    def data_rights_center(self):
+        from data_rights_ui import DataRightsCenterWindow
+
+        DataRightsCenterWindow(self.window)
+
+    def isolated_browser(self):
+        import data_rights_center as center
+
+        name = simpledialog.askstring(
+            'Isolierter Browser',
+            'Profilname (z.B. persona-1 oder dsgvo-portal):',
+            initialvalue='persona-browser',
+            parent=self.window,
+        )
+        if not name:
+            return
+        try:
+            info = center.launch_isolated_browser_profile(name)
+            self.status.set(f"Isolierter Browser ({info['browser']}) gestartet: {info['profile_dir']}")
+        except Exception as exc:
+            messagebox.showerror('Isolierter Browser', str(exc), parent=self.window)
 
     def runtime_panel(self):
         from runtime_control import LocalRuntime
