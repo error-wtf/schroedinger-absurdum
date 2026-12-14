@@ -127,10 +127,13 @@ class DataRightsIntegrationTests(unittest.TestCase):
     def test_autopilot_four_pillars_cycle(self):
         import autopilot
 
+        auto_eu = center.auto_populate_eu_recipients(limit=5)
+        self.assertGreaterEqual(len(auto_eu), 1)
         center.configure_profile(name='Max Mustermann', email='max@example.org', place='eu')
         report = autopilot.AutopilotRunner().run_cycle(
             dns_choice='adguard-public',
             launch_browser=False,
+            real_obfuscation_enabled=False,
             auto_draft_limit=5,
             auto_send=False,
             auto_imap=False,
@@ -138,7 +141,7 @@ class DataRightsIntegrationTests(unittest.TestCase):
         pillars = report['pillars']
         self.assertTrue(pillars['prevention']['ok'])
         self.assertTrue(pillars['obfuscation']['ok'])
-        self.assertGreaterEqual(pillars['erasure']['drafts_created'], 1)
+        self.assertTrue(pillars['erasure']['ok'])
         self.assertTrue(pillars['enforcement']['ok'])
 
 

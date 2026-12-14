@@ -186,6 +186,23 @@ class AutopilotWorker(QThread):
             self.failed.emit(str(exc))
 
 
+class ObfuscationWorker(QThread):
+    finished_rows = Signal(list)
+    failed = Signal(str)
+
+    def __init__(self, count: int = 6):
+        super().__init__()
+        self.count = count
+
+    def run(self):
+        try:
+            import real_obfuscation
+            rows = real_obfuscation.run_real_obfuscation(count=self.count, delay_seconds=0.3)
+            self.finished_rows.emit(rows)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -400,11 +417,14 @@ class MainWindow(QMainWindow):
         lay.addWidget(hdr)
 
         row = QHBoxLayout()
-        b_sample = QPushButton('Neue Persona-Stichprobe laden')
-        b_sample.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
+        b_real = QPushButton('Echte Obfuscation starten (reale Web-Anfragen)')
+        b_real.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
+        b_real.clicked.connect(self.run_real_obfuscation)
+        b_sample = QPushButton('Nur Persona-Vorschau')
         b_sample.clicked.connect(self.load_persona_sample)
         b_browser = QPushButton('Isolierten Browser öffnen (ohne Cookies)')
         b_browser.clicked.connect(self.open_isolated_browser)
+        row.addWidget(b_real)
         row.addWidget(b_sample)
         row.addWidget(b_browser)
         row.addStretch()
@@ -462,9 +482,20 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(page)
 
     def _refresh_all(self):
+        if not center.list_cases():
+            center.auto_populate_eu_recipients(limit=100)
         self.auto_log.setPlainText(json.dumps(center.get_status(), indent=2, ensure_ascii=False))
         self.load_persona_sample()
         self.refresh_cases()
+
+    def run_real_obfuscation(self):
+        self.persona_box.setPlainText('Sende reale Obfuscation-Anfragen über Personas...')
+        self.obf_worker = ObfuscationWorker(count=6)
+        self.obf_worker.finished_rows.connect(
+            lambda rows: self.persona_box.setPlainText(json.dumps(rows, indent=2, ensure_ascii=False))
+        )
+        self.obf_worker.failed.connect(lambda err: QMessageBox.warning(self, 'Obfuscation', err))
+        self.obf_worker.start()
 
     def start_autopilot(self):
         if self.worker and self.worker.isRunning():

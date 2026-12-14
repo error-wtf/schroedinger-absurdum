@@ -33,6 +33,7 @@ class AutopilotRunner:
         dns_choice: str = 'adguard-public',
         dns_primary: str = '',
         launch_browser: bool = False,
+        real_obfuscation_enabled: bool = True,
         auto_draft_limit: int = 200,
         auto_send: bool = False,
         auto_imap: bool = False,
@@ -53,9 +54,11 @@ class AutopilotRunner:
                 'adapter': plan['adapter'],
             }
 
-            # 2. OBFUSCATION
-            snap = active_snapshot(engine.DATA_ROOT / '.snapshots')
-            samples = engine.sample_local(engine.ROOT, engine.DATA_ROOT, 8, snapshot=snap)
+            # 2. OBFUSCATION (real rate-limited HTTP requests)
+            obf_requests: list[dict] = []
+            if real_obfuscation_enabled:
+                import real_obfuscation
+                obf_requests = real_obfuscation.run_real_obfuscation(count=5, delay_seconds=0.3)
             browser_info = None
             if launch_browser:
                 try:
@@ -65,17 +68,24 @@ class AutopilotRunner:
                     browser_info = {'error': str(exc)}
             report['pillars']['obfuscation'] = {
                 'ok': True,
-                'personas_sampled': len(samples),
-                'active_persona': samples[0]['persona'] if samples else None,
+                'real_requests': len(obf_requests),
+                'succeeded': sum(1 for r in obf_requests if r.get('ok')),
+                'results': obf_requests,
                 'browser': browser_info,
             }
 
-            # 3. ERASURE
+            # 3. ERASURE (auto-create all EU recipients + drafts)
+            auto_eu = center.auto_populate_eu_recipients(limit=auto_draft_limit)
             status_before = center.get_status()
-            erasure_res: dict = {'ok': True, 'profile_configured': bool(status_before.get('you')), 'drafts_created': 0, 'sent': 0}
+            erasure_res: dict = {
+                'ok': True,
+                'profile_configured': bool(status_before.get('you')),
+                'drafts_created': len(auto_eu),
+                'sent': 0,
+            }
             if status_before.get('you'):
                 made = center.prepare_broker_drafts(limit=max(1, min(int(auto_draft_limit), 500)))
-                erasure_res['drafts_created'] = len(made)
+                erasure_res['drafts_created'] += len(made)
                 pw = smtp_password or os.environ.get('SCHROEDINGER_SMTP_PASS') or os.environ.get('FDB_SMTP_PASS') or ''
                 if auto_send and pw:
                     send_out = center.send_approved_drafts(limit=20, password=pw)

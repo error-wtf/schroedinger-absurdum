@@ -295,6 +295,48 @@ def prepare_broker_drafts(limit: int = 20, match: str = '', *, forms: bool = Fal
         return [dict(item) for item in made]
 
 
+def auto_populate_eu_recipients(limit: int = 100) -> list[dict]:
+    """Automatically create draft cases for all verified EU data brokers (using placeholders until profile is set)."""
+    with storage.one_at_a_time():
+        state = storage.load()
+        _ensure_brokers_loaded(state)
+        brokers = state.get('brokers', {})
+        existing = {r.get('broker') for r in state.get('requests', {}).values()}
+        profile = state.get('profile') or {'name': '[Name]', 'email': 'noreply@localhost', 'place': 'eu'}
+        law = laws.PLACES.get(profile.get('place', 'eu'), ('European Union', 'gdpr'))[1]
+        made: list[dict] = []
+        for key, broker in sorted(brokers.items(), key=lambda item: item[1].get('name', '').lower()):
+            if len(made) >= limit:
+                break
+            if key in existing or broker.get('same_as') or not broker.get('email'):
+                continue
+            if _gdpr_applicability(key, broker) != 'eu_verified':
+                continue
+            ref = records.new_ref()
+            subject, body = tracker.write_letter(profile, broker, key, law, ref, False, False)
+            req = {
+                'ref': ref,
+                'broker': key,
+                'law': law,
+                'action': 'loeschung',
+                'state': 'draft',
+                'subject': subject,
+                'body': body,
+                'sent_at': 0,
+                'due_at': 0,
+                'answers': [],
+                'draft': outbound.write_draft(profile, broker['email'], subject, body, ref, 'request'),
+            }
+            records.log(req, 'EU-Empfänger automatisch angelegt.')
+            state['requests'][ref] = req
+            made.append(dict(req))
+        if made:
+            if state.get('profile'):
+                pages.write_send_page(state)
+            storage.save(state)
+        return made
+
+
 def mark_case_sent(refs: list[str]) -> list[str]:
     """Mark draft or form cases as sent and start their legal deadline clock."""
     with storage.one_at_a_time():
