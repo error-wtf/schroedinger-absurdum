@@ -238,7 +238,12 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None):
             domains.setdefault(domain, []).append(ref)
     try:
         with reach(connect, host) as box:
-            box.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+            user = os.environ.get('FDB_SMTP_USER') or profile['email']
+            pw = password or os.environ.get('FDB_SMTP_PASS') or ''
+            try:
+                box.login(user, pw)
+            except UnicodeEncodeError:
+                box.authenticate('PLAIN', lambda _challenge: f'\0{user}\0{pw}'.encode('utf-8'))
             for folder in mail_folders():
                 # A folder the server does not have answers NO and is passed over.
                 if box.select(imap_folder(folder), readonly=True)[0] != 'OK':

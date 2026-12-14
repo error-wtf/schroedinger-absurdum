@@ -327,6 +327,8 @@ class MainWindow(QMainWindow):
         self.auto_place = QComboBox()
         for code, title in (('eu', 'EU / EWR (DSGVO)'), ('uk', 'UK GDPR'), ('switzerland', 'Schweiz (FADP)'), ('california', 'Kalifornien (CCPA)')):
             self.auto_place.addItem(title, code)
+        self.auto_mail_user = QLineEdit()
+        self.auto_mail_user.setPlaceholderText('Optional: Login-Name (falls anders als E-Mail)')
         self.auto_pass = QLineEdit()
         self.auto_pass.setEchoMode(QLineEdit.Password)
         self.auto_pass.setPlaceholderText('App-Passwort (nur im RAM, für Auto-Versand)')
@@ -335,6 +337,7 @@ class MainWindow(QMainWindow):
         self.auto_smtp_host.setPlaceholderText('Optional: SMTP-Server (z.B. smtp.gmx.net)')
         form.addRow('Name:', self.auto_name)
         form.addRow('E-Mail:', self.auto_email)
+        form.addRow('Mail-Benutzer:', self.auto_mail_user)
         form.addRow('Rechtsraum:', self.auto_place)
         form.addRow('App-Passwort:', self.auto_pass)
         form.addRow('SMTP-Server:', self.auto_smtp_host)
@@ -521,6 +524,13 @@ class MainWindow(QMainWindow):
         host = self.auto_smtp_host.text().strip()
         if host:
             os.environ['FDB_SMTP_HOST'] = host
+        else:
+            os.environ.pop('FDB_SMTP_HOST', None)
+        mail_user = self.auto_mail_user.text().strip()
+        if mail_user:
+            os.environ['FDB_SMTP_USER'] = mail_user
+        else:
+            os.environ.pop('FDB_SMTP_USER', None)
         pw = self.auto_pass.text().strip()
         if not pw:
             QMessageBox.information(
@@ -614,6 +624,13 @@ class MainWindow(QMainWindow):
         host = self.auto_smtp_host.text().strip()
         if host:
             os.environ['FDB_SMTP_HOST'] = host
+        else:
+            os.environ.pop('FDB_SMTP_HOST', None)
+        mail_user = self.auto_mail_user.text().strip()
+        if mail_user:
+            os.environ['FDB_SMTP_USER'] = mail_user
+        else:
+            os.environ.pop('FDB_SMTP_USER', None)
         self.btn_start.setEnabled(False)
         params = {
             'name': self.auto_name.text(),

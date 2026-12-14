@@ -175,11 +175,20 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
     host = smtp_host(profile)
     context, implicit = ssl.create_default_context(), port == 465 or os.environ.get('FDB_SMTP_SSL') == '1'  # 465 is encrypted from the first byte (SMTPS); 587 upgrades with STARTTLS
     def _connect():
+        import base64
         srv = (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=60, context=context) if implicit
                else smtplib.SMTP(host, port, local_hostname='localhost', timeout=60))
         if not implicit:
             srv.starttls(context=context)
-        srv.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+        user = os.environ.get('FDB_SMTP_USER') or profile['email']
+        pw = password or os.environ.get('FDB_SMTP_PASS') or ''
+        try:
+            srv.login(user, pw)
+        except UnicodeEncodeError:
+            token = base64.b64encode(f'\0{user}\0{pw}'.encode('utf-8')).decode('ascii')
+            code, resp = srv.docmd('AUTH', 'PLAIN ' + token)
+            if code != 235:
+                raise smtplib.SMTPAuthenticationError(code, resp)
         return srv
 
     server = _connect()
