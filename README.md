@@ -45,6 +45,32 @@ You are not a product. You are not a dataset.
    - `python3 -B engine.py runtime status` — check local status without Ollama, Hermes, or MCP
    - `python3 -B data_rights.py auskunft` — render an offline German GDPR request template
 
+## Plattform-Funktionen (Linux, Windows & Android)
+
+| Plattform | DNS & Hosts-Telemetrie-Block | Obfuscation & Autopilot | Paket / Start |
+|---|---|---|---|
+| **Linux (Debian/Ubuntu)** | `nmcli` (IPv4 + IPv6) + `/etc/hosts` mit bis zu **120.000 Domains** (AdGuard DNS + HaGeZi + StevenBlack + Broker) + `resolvectl flush-caches` | Native Qt6-App (`qt_app.py`), Dauer-Autopilot bis zum Stoppen, Google-Loop | `schroedinger-absurdum_1.0.0_all.deb` (`schroedinger gui`) |
+| **Windows 10/11** | `netsh` (IPv4 + IPv6) + UAC + `C:\Windows\System32\drivers\etc\hosts` (**OS-Optimiert**: 25.000 Domains, 9 pro Zeile für schnellen `Dnscache`, oder 120.000 maximal) + `ipconfig /flushdns` | Native Qt6-App (`pyw` ohne Konsolenfenster, `WHO ARE YOU?`-Icon), Dauer-Autopilot bis zum Stoppen | `SCHROEDINGER-ABSURDUM-1.0.0-Windows-x64-Setup.exe` |
+| **Android** | Private DNS (`dns.adguard-dns.com`) + Export von `schroedinger-adguard-hosts.txt` (120.000 Domains für AdAway / PersonalDNSfilter / RethinkDNS) | 4-Tab-UI (`0. Auto`, `1. DNS/Hosts`, `2. Obfusc.`, `3. DSGVO`) mit Persona-Filter, Intervall (`5–120s`), Batch-Größe (`1–5`) & Live-Status | `SCHROEDINGER-ABSURDUM-1.0.0-Android.apk` |
+
+## Häufige Hindernisse & Lösungen (Troubleshooting)
+
+1. **Google Mail (`@gmail.com`) + Passkey / 1Password funktioniert nicht beim SMTP/IMAP-Login**
+   - **Warum:** Passkeys (WebAuthn) funktionieren nur im Browser, nicht über SMTP (`smtp.gmail.com:587`) oder IMAP (`imap.gmail.com:993`). Zudem lehnt Google normale Konto-Passwörter in Mail-Clients ab.
+   - **Lösung:** Im Browser mit deinem Passkey anmelden, **`https://myaccount.google.com/apppasswords`** öffnen *(Bestätigung in zwei Schritten muss aktiv sein)*, ein **16-stelliges App-Passwort** (z. B. `Schroedinger`) erstellen und dieses in **„0. Autopilot“ → Passwort / App-Passwort** einfügen.
+2. **Deutsche Mail-Provider (`mail.de`, `gmx.de`, `web.de`, `posteo.de`, `mailbox.org`, `t-online.de`): `535 authentication failed` / `Invalid login`**
+   - **Warum:** Bei vielen Anbietern weicht der interne **Login-Benutzername** von der E-Mail-Adresse ab, oder externer **IMAP/SMTP-Zugriff** muss im Webmailer erst freigeschaltet bzw. ein **App-Passwort** erzeugt werden.
+   - **Lösung:** Falls dein Login-Name anders lautet als deine E-Mail-Adresse, trage ihn im Feld **„Mail-Benutzer“** ein und aktiviere im Postfach **IMAP/SMTP für externe Programme**.
+3. **Sonderzeichen / Umlaute im Passwort oder Namen (`'ascii' codec can't encode ...`)**
+   - **Lösung:** In Version `1.0.0` unterstützt SCHRÖDINGER automatisch UTF-8 `AUTH PLAIN`-Fallback für SMTP und IMAP.
+4. **Windows: Hosts-Datei oder DNS lässt sich nicht schreiben / Internet wirkt träge**
+   - **Lösung:** Windows verlangt für `hosts` und `netsh` Administrator-Rechte (UAC-Dialog bestätigen). Das Standardprofil **„OS-Optimiert“** schreibt unter Windows 25.000 priorisierte Domains kompakt (9 Domains pro Zeile) + `ipconfig /flushdns`, damit der Windows-`Dnscache`-Dienst nicht ausgebremst wird.
+5. **Android ohne Root: Warum wird `/etc/hosts` nicht direkt überschrieben?**
+   - **Warum:** Android schützt `/system/etc/hosts` ohne Root-Rechte schreibgeschützt.
+   - **Lösung:** Aktiviere in **„1. DNS/Hosts“** **AdGuard Private DNS** (`dns.adguard-dns.com`) in den Android-Systemeinstellungen und erzeuge mit **„AdGuard + Telemetrie Hosts-Liste erzeugen“** die Datei `schroedinger-adguard-hosts.txt` (120.000 Domains) für lokale VPN-Blocker wie **AdAway**, **PersonalDNSfilter** oder **RethinkDNS**.
+6. **Google-Obfuscation liefert vorübergehend `HTTP 429`**
+   - **Lösung:** Der Obfuscation-Loop erkennt `429`-Rate-Limits automatisch, pausiert kurz per Cooldown und läuft danach selbstständig im Hintergrund weiter.
+
 ## Security Isolation & Architecture
 
 - **Strict separation of real PII and fictional personas:** Real data-rights profiles, GDPR case files, and isolated browser profiles live exclusively in `~/.schroedinger/data_rights` (`0o700` directory, `0o600` files) and are never shared with `personas/` or `persona_mcp.py`. Mail passwords stay in RAM only and are never written to disk.
