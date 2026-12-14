@@ -553,7 +553,9 @@ class MainWindow(QMainWindow):
         hdr_view.setSectionResizeMode(3, QHeaderView.ResizeToContents)
         lay.addWidget(self.case_table, 1)
 
-        actions = QHBoxLayout()
+        from PySide6.QtWidgets import QGridLayout
+        actions = QGridLayout()
+        actions.setSpacing(8)
         self.b_send_all = QPushButton('Alle offenen Anträge jetzt senden')
         self.b_send_all.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
         self.b_send_all.clicked.connect(self.send_all_pending)
@@ -567,8 +569,8 @@ class MainWindow(QMainWindow):
         b_esc.clicked.connect(self.escalate_cases)
         b_zip = QPushButton('Nachweis-ZIP exportieren')
         b_zip.clicked.connect(self.export_zip)
-        for b in (self.b_send_all, b_sent, b_ver, b_rem, b_esc, b_zip):
-            actions.addWidget(b)
+        for idx, b in enumerate((self.b_send_all, b_sent, b_ver, b_rem, b_esc, b_zip)):
+            actions.addWidget(b, idx // 3, idx % 3)
         lay.addLayout(actions)
         self._cached_cases = []
         self.pages.addWidget(page)
