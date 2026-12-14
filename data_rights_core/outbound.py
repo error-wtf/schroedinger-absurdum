@@ -14,8 +14,17 @@ from . import addresses, errors, storage
 
 # You do not need to pay for an email service. A free mailbox sends these letters fine.
 # These are the sending servers of the common free providers; the tool picks one from your address.
-FREE_MAIL = {'gmail.com': 'smtp.gmail.com', 'googlemail.com': 'smtp.gmail.com', 'outlook.com': 'smtp-mail.outlook.com', 'hotmail.com': 'smtp-mail.outlook.com',
-             'live.com': 'smtp-mail.outlook.com', 'yahoo.com': 'smtp.mail.yahoo.com', 'icloud.com': 'smtp.mail.me.com', 'me.com': 'smtp.mail.me.com'}
+FREE_MAIL = {
+    'gmail.com': 'smtp.gmail.com', 'googlemail.com': 'smtp.gmail.com',
+    'outlook.com': 'smtp-mail.outlook.com', 'hotmail.com': 'smtp-mail.outlook.com', 'live.com': 'smtp-mail.outlook.com',
+    'yahoo.com': 'smtp.mail.yahoo.com', 'icloud.com': 'smtp.mail.me.com', 'me.com': 'smtp.mail.me.com',
+    'gmx.de': 'mail.gmx.net', 'gmx.net': 'mail.gmx.net', 'gmx.at': 'mail.gmx.net', 'gmx.ch': 'mail.gmx.net',
+    'web.de': 'smtp.web.de',
+    'posteo.de': 'posteo.de', 'posteo.net': 'posteo.de',
+    'mailbox.org': 'smtp.mailbox.org',
+    't-online.de': 'securesmtp.t-online.de',
+    'freenet.de': 'mx.freenet.de',
+}
 SMTP_HELP = ('Sending from here uses your own free mailbox. Create an "app password" in your email account\'s security settings '
              '(the provider needs two-step sign-in turned on first), then run "send" and paste it when asked. It is never saved. '
              'For a provider it does not know, "send" asks for the sending server too (FDB_SMTP_HOST skips that question; add FDB_SMTP_PORT=465 if the server only takes encrypted connections there). No app password? Use the send page instead; it needs nothing.')

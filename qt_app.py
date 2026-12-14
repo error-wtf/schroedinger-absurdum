@@ -322,12 +322,15 @@ class MainWindow(QMainWindow):
             self.auto_place.addItem(title, code)
         self.auto_pass = QLineEdit()
         self.auto_pass.setEchoMode(QLineEdit.Password)
-        self.auto_pass.setPlaceholderText('Optional: App-Passwort (nur im RAM)')
+        self.auto_pass.setPlaceholderText('App-Passwort (nur im RAM, für Auto-Versand)')
         self.auto_pass.textChanged.connect(self._on_password_typed)
+        self.auto_smtp_host = QLineEdit()
+        self.auto_smtp_host.setPlaceholderText('Optional: SMTP-Server (z.B. smtp.gmx.net)')
         form.addRow('Name:', self.auto_name)
         form.addRow('E-Mail:', self.auto_email)
         form.addRow('Rechtsraum:', self.auto_place)
         form.addRow('App-Passwort:', self.auto_pass)
+        form.addRow('SMTP-Server:', self.auto_smtp_host)
         l1.addLayout(form)
         cols.addWidget(c1)
 
@@ -472,6 +475,9 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.case_table, 1)
 
         actions = QHBoxLayout()
+        b_send_all = QPushButton('Alle offenen Anträge jetzt senden')
+        b_send_all.setStyleSheet('background-color: #c8f282; color: #10190d; font-weight: 700;')
+        b_send_all.clicked.connect(self.send_all_pending)
         b_sent = QPushButton('Als versendet markieren')
         b_sent.clicked.connect(self.mark_selected_sent)
         b_ver = QPushButton('Löschung unabhängig bestätigen')
@@ -482,10 +488,31 @@ class MainWindow(QMainWindow):
         b_esc.clicked.connect(self.escalate_cases)
         b_zip = QPushButton('Nachweis-ZIP exportieren')
         b_zip.clicked.connect(self.export_zip)
-        for b in (b_sent, b_ver, b_rem, b_esc, b_zip):
+        for b in (b_send_all, b_sent, b_ver, b_rem, b_esc, b_zip):
             actions.addWidget(b)
         lay.addLayout(actions)
         self.pages.addWidget(page)
+
+    def send_all_pending(self):
+        import os
+        host = self.auto_smtp_host.text().strip()
+        if host:
+            os.environ['FDB_SMTP_HOST'] = host
+        pw = self.auto_pass.text().strip()
+        if not pw:
+            QMessageBox.information(
+                self,
+                'Versand starten',
+                'Bitte auf Seite „0. Autopilot“ zuerst Name, E-Mail und App-Passwort eingeben — oder starte dort direkt den Autopilot.',
+            )
+            self.nav.setCurrentRow(0)
+            return
+        try:
+            res = center.send_approved_drafts(limit=50, password=pw)
+            self.refresh_cases()
+            QMessageBox.information(self, 'Anträge gesendet', f"Erfolgreich versendet: {len(res.get('sent', []))}")
+        except Exception as exc:
+            QMessageBox.warning(self, 'SMTP-Versand', str(exc))
 
     def _refresh_all(self):
         if not center.list_cases():
@@ -515,8 +542,12 @@ class MainWindow(QMainWindow):
         self.obf_worker.start()
 
     def start_autopilot(self):
+        import os
         if self.worker and self.worker.isRunning():
             return
+        host = self.auto_smtp_host.text().strip()
+        if host:
+            os.environ['FDB_SMTP_HOST'] = host
         self.btn_start.setEnabled(False)
         params = {
             'name': self.auto_name.text(),
