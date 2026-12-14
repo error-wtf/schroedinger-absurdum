@@ -22,6 +22,12 @@ def draft():
     return render('auskunft')
 
 
+def draft_action(action='auskunft'):
+    from data_rights import render
+
+    return render(action)
+
+
 def dns_preview(choice, protocol='dns', primary='', secondary='', endpoint=''):
     from shield_setup import dns_plan
 

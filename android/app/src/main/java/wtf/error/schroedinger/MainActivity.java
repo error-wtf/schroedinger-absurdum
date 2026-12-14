@@ -57,34 +57,97 @@ public final class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("SCHRÖDINGER ABSURDUM");
         title.setTextColor(Color.rgb(219, 240, 178));
-        title.setTextSize(25);
+        title.setTextSize(23);
         content.addView(title);
-        addAction(content, "Personas erzeugen", "sample");
-        addAction(content, "Privacy Lab starten", "benchmark");
-        addAction(content, "DSGVO-Auskunft vorbereiten", "draft");
-        Button studio = new Button(this);
-        studio.setText("Persona Studio");
-        studio.setOnClickListener(v -> studioMenu());
-        content.addView(studio);
-        actions.add(studio);
-        Button snapshots = new Button(this);
-        snapshots.setText("Persona Snapshot Manager");
-        snapshots.setOnClickListener(v -> snapshotMenu());
-        content.addView(snapshots);
-        actions.add(snapshots);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("WHO ARE YOU? · Lokal & offline-fähig");
+        subtitle.setTextColor(Color.rgb(229, 232, 223));
+        subtitle.setTextSize(13);
+        content.addView(subtitle);
+
         Button privacy = new Button(this);
-        privacy.setText("Privacy Center / DNS Setup");
+        privacy.setText("1. Prevention · DNS-Schutz prüfen");
         privacy.setOnClickListener(v -> dnsMenu());
         content.addView(privacy);
         actions.add(privacy);
+
+        addAction(content, "2. Obfuscation · Personas erzeugen", "sample");
+
+        Button studio = new Button(this);
+        studio.setText("   ↳ Persona Studio & Snapshots");
+        studio.setOnClickListener(v -> studioOrSnapshotMenu());
+        content.addView(studio);
+        actions.add(studio);
+
+        Button gdpr = new Button(this);
+        gdpr.setText("3. & 4. Erasure · DSGVO-Antrag wählen");
+        gdpr.setOnClickListener(v -> gdprMenu());
+        content.addView(gdpr);
+        actions.add(gdpr);
+
+        addAction(content, "Privacy Lab · Messwerte testen", "benchmark");
+
         output = new TextView(this);
         output.setTextColor(Color.rgb(229, 232, 223));
-        output.setTextSize(16);
+        output.setTextSize(15);
         output.setTextIsSelectable(true);
+        output.setText(
+            "Willkommen! Tippe oben auf einen der 4 Schritte:\n\n"
+            + "1. Prevention: Prüfe deinen DNS-Schutz (AdGuard / Private DNS) unverbindlich.\n"
+            + "2. Obfuscation: Erzeuge fiktive Personas oder verwalte eigene Snapshots.\n"
+            + "3. & 4. Erasure: Wähle einen von 7 DSGVO-Anträgen (Auskunft, Löschung, Widerspruch…) und kopiere ihn direkt.\n"
+            + "• Privacy Lab: Simuliert Profile ohne Netzwerkzugriff."
+        );
         ScrollView scroll = new ScrollView(this);
         scroll.addView(output);
         content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(content);
+    }
+
+    private void studioOrSnapshotMenu() {
+        String[] items = {"Persona Studio (bearbeiten)", "Persona Snapshot Manager"};
+        new AlertDialog.Builder(this).setTitle("Personas verwalten")
+            .setItems(items, (d, i) -> {
+                if (i == 0) studioMenu();
+                else snapshotMenu();
+            }).setNegativeButton("Schließen", null).show();
+    }
+
+    private void gdprMenu() {
+        String[] keys = {"auskunft", "loeschung", "widerspruch-werbung", "berichtigung", "einschraenkung", "empfaenger-mitteilung", "beschwerde"};
+        String[] labels = {
+            "Auskunft (Art. 15 DSGVO)",
+            "Löschung (Art. 17 DSGVO)",
+            "Widerspruch Direktwerbung (Art. 21 DSGVO)",
+            "Berichtigung (Art. 16 DSGVO)",
+            "Einschränkung (Art. 18 DSGVO)",
+            "Empfängerbenachrichtigung (Art. 19 DSGVO)",
+            "Beschwerde Aufsichtsbehörde (Art. 77 DSGVO)"
+        };
+        new AlertDialog.Builder(this).setTitle("DSGVO-Antrag wählen")
+            .setItems(labels, (d, i) -> executeDraft(keys[i]))
+            .setNegativeButton("Schließen", null).show();
+    }
+
+    private void executeDraft(String action) {
+        setBusy(true);
+        worker.submit(() -> {
+            try {
+                if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
+                String text = Python.getInstance().getModule("mobile").callAttr("draft_action", action).toString();
+                runOnUiThread(() -> {
+                    output.setText(text);
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("DSGVO-Entwurf", text));
+                    setBusy(false);
+                });
+            } catch (Throwable err) {
+                runOnUiThread(() -> {
+                    output.setText("Fehler: " + err.getMessage());
+                    setBusy(false);
+                });
+            }
+        });
     }
 
     private void addAction(LinearLayout content, String label, String action) {

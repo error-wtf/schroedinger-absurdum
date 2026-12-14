@@ -4,33 +4,46 @@
 
 ![WHO ARE YOU?](assets/who-are-you.png)
 
-Prevent what you can. Protect what remains. You are not a dataset.
+**PREVENT WHAT YOU CAN. OBFUSCATE WHAT REMAINS. ERASE WHAT WAS COLLECTED. ENFORCE YOUR RIGHTS.**  
+You are not a product. You are not a dataset.
 
-SCHRÖDINGER is an offline-first privacy tool with a fictional Persona Studio, a local Data Broker Obfuscation engine, optional tracking-prevention integrations, a privacy research lab and a separate data-rights assistant. It offers 48 fictional personas with stories and search fragments. No registration, telemetry, mandatory DNS provider, AI model or cloud service.
+SCHRÖDINGER ABSURDUM is an offline-first, unified privacy application combining four pillars in one guided desktop and mobile experience — with no mandatory cloud service, telemetry, or email configuration:
 
-## Start here
+1. **PREVENTION** — Preview and plan DNS filtering (custom resolver, Pi-hole, optional AdGuard DNS / Family mode, or local filter guides) without unsolicited system changes.
+2. **OBFUSCATION** — 48 bundled fictional starter personas (`personas/`), Persona Studio, Snapshot Manager, isolated Chromium/Chrome/Edge/Brave browser profiles (`--remote-debugging-pipe`), and the [Privacy Research Lab](BENCHMARK.md) (including Mutual Information $I(X;Y)$ and synthetic dilution $q$).
+3. **ERASURE** — Integrated **Data Rights Center** (`data_rights_center.py`, `data_rights_core/`) with verified European (DE/IT/EU) and international data broker directories, explicit GDPR applicability checks (no blind assumption that US-only brokers fall under GDPR), and automated local draft generation.
+4. **ENFORCEMENT** — Full local case management for all 7 GDPR rights (Art. 15, 16, 17, 18, 19, 21, 77 DSGVO), deadline tracking (30/45 days), deterministic offline reply classification, honest status separation (*claimed erased* vs. *independently verified*), and verifiable evidence ZIP export.
 
-1. Choose an available package in the [Download Center](DOWNLOADS.md). Read the [platform prerequisites](PLATFORMS.md); portable launchers use your existing Python and Tk, and do not claim to be native binaries.
-2. From the extracted Python distribution, run `python3 -B engine.py sample --count 10 --story` or start the GUI with `python3 -B engine.py gui`. `python3 -B engine.py runtime status` works without Ollama, Hermes or MCP.
-3. Keep your DNS as-is or open Privacy Center to preview a custom resolver (including Pi-hole), public AdGuard DNS, the separately optional Family mode, or instructions for an optional local filter. The [DNS diagnostic](DNS_DIAGNOSTICS.md) contacts only a confirmed numeric address; it does not change settings, install a resolver or fall back. DoT and DoH verify the configured peer; their tools are optional. The Android app can preview and open system settings for a compatible Private DNS hostname; it does not set the hostname or provide a VPN.
-4. Open Persona Studio to edit your own figures. The [Persona Snapshot Manager](SNAPSHOT_FORMAT.md) previews, imports, selects and rolls back compatible sets without reinstalling the app. It can start completely offline. The optional official read-only catalog is https://persona.piduncu.com/mcp. Keep it disabled or [self-host](SELF_HOSTING.md) and choose your own source. Persona data editions are independent of software packages.
+## Start here (Guided App & CLI)
+
+1. Choose a package in the [Download Center](DOWNLOADS.md) or run directly from source:
+   ```bash
+   python3 -B engine.py gui
+   ```
+   The **First-Run Wizard** (`wizard_ui.py`) guides you step by step through DNS Prevention and the voluntary Erasure opt-in. Every step can be skipped or changed at any time.
+2. CLI quick checks:
+   - `python3 -B engine.py sample --count 10 --story` — generate local persona samples
+   - `python3 -B engine.py runtime status` — check local status without Ollama, Hermes, or MCP
+   - `python3 -B data_rights.py auskunft` — render an offline German GDPR template
+3. **Optional MCP servers (strictly isolated):**
+   - **Persona MCP** (`persona_mcp.py`, read-only fictional personas; optional public catalog at `https://persona.piduncu.com/mcp` or [self-hosted](SELF_HOSTING.md)) — has **zero** access to real personal data, mail credentials, or GDPR case files.
+   - **Local Data Rights MCP** (`data_rights_mcp.py`) — runs locally on loopback only, separates read/draft tools from sending tools (`--allow-send` required), and never forwards untrusted broker replies to external LLMs.
 
 ![Persona Snapshot Manager from the desktop app](assets/persona-snapshot-manager.png)
 
-## What the evidence means
+## Security Isolation & What the Evidence Means
 
-The scheduler combines local candidates; a candidate is not a request. Manual browser handoff requires separate approval. The optional [local model worker](MAINTENANCE.md) drafts reviewable text, never an automatic publication. The emergency stop applies to new actions in the selected client profile and cannot recall already emitted requests or replace an OS firewall. An independent catalog server has its own lifecycle.
+- **Strict separation of real PII and fictional personas:** Real data-rights profiles, case logs, and isolated browser profiles live exclusively in `~/.schroedinger/data_rights` (`0o700` directory, `0o600` files) and are never shared with `persona_mcp.py`.
+- **Untrusted broker replies:** Incoming replies (pasted or via optional read-only IMAP) are classified locally with deterministic rules (`data_rights_core/replies.py`). Links, attachments, and instructions inside replies are never executed automatically.
+- **No unapproved sending:** Drafts are always created locally first. Sending via SMTP or opening web forms requires explicit user action; identity documents are never requested or uploaded.
+- **DNS & Research Lab limits:** DNS filtering cannot block server-side collection or direct IP connections. The [research lab](BENCHMARK.md) evaluates synthetic models (`PRIVACY_METRICS.md`) and does not guarantee real-world anonymity.
 
-DNS filtering can suppress requests for known tracker domains, but cannot distinguish every tracker, first-party purpose, server-side collection or direct IP access. Third-party resolvers see the queries sent to them; AdGuard is not a partner or prerequisite. Public AdGuard DNS does not use this app’s private filter lists.
+[Architecture](ARCHITECTURE.md) · [Threat model](THREAT_MODEL.md) · [Security](SECURITY.md) · [Third-party licenses](THIRD_PARTY_LICENSES.md) · [FAQ](FAQ.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md)
 
-The [research lab](BENCHMARK.md) compares minimization and synthetic insertion under specified models. Its results are not evidence of protection, erasure, anonymity or misclassification of a real profile. Unusual synthetic patterns may be identifying. The separate [data-rights assistant](DATA_RIGHTS.md) prepares local GDPR drafts for Articles 15, 16, 17, 18, 19, 21 and 77. It neither keeps case files nor sends requests.
-
-[Architecture](ARCHITECTURE.md) · [Threat model](THREAT_MODEL.md) · [Security](SECURITY.md) · [FAQ](FAQ.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md)
-
-Independent project. Inspiration: [FrankOS](https://www.youtube.com/watch?v=1PLPBU5DYVk) (no proprietary code incorporated), [WHO ARE YOU?](https://www.youtube.com/watch?v=gy-tX4wWs5I). See [image provenance](ASSETS.md).
+Independent project. Inspiration: [FrankOS](https://www.youtube.com/watch?v=1PLPBU5DYVk) (no proprietary code incorporated), [WHO ARE YOU?](https://www.youtube.com/watch?v=gy-tX4wWs5I), and Sogen Handa's synthetic-records dilution concept (`PRIVACY_METRICS.md`). Incorporates MIT-licensed data-broker erasure components from [gary23w/f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) (commit `9734dfc`; see [data_rights_core/LICENSE.MIT](data_rights_core/LICENSE.MIT)). See [image provenance](ASSETS.md).
 
 ERROR.WTF · Copyright © 2026 Lino Casu · [Anti-Capitalist Software License v1.4](public-release/LICENSE). Source-available anti-capitalist software; not an OSI-approved license.
 
-Verified downloads (prerelease): [Linux DEB](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/schroedinger-absurdum_0.9.0-rc.3_all.deb) · [Linux ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Linux-x64-Portable.zip) · [Windows Setup](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Windows-x64-Portable.zip) · [Termux ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Android-Termux.zip) · [macOS ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-macOS-Portable.zip) · [Full Offline ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Full-Offline.zip) · [Self-Hosting ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-MCP-SelfHosting.zip) · [Source ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Source.zip).
+Verified RC.3 base downloads (prerelease): [Linux DEB](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/schroedinger-absurdum_0.9.0-rc.3_all.deb) · [Linux ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Linux-x64-Portable.zip) · [Windows Setup](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Windows-x64-Portable.zip) · [Termux ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Android-Termux.zip) · [macOS ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-macOS-Portable.zip) · [Full Offline ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Full-Offline.zip) · [Self-Hosting ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-MCP-SelfHosting.zip) · [Source ZIP](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Source.zip).
 
 [Real RC.3 screenshots](SCREENSHOTS.md).

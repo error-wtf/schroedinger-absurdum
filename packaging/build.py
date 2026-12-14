@@ -66,6 +66,7 @@ FILES = (
     'self-hosting/schroedinger-weekly.timer',
     'self-hosting/schroedinger-shield.service', 'self-hosting/schroedinger-shield.timer',
     'android/settings.gradle', 'android/app/build.gradle', 'android/app/src/main/AndroidManifest.xml',
+    'android/app/src/main/res/drawable/ic_launcher.png',
     'android/app/src/main/java/wtf/error/schroedinger/MainActivity.java',
     'android/app/src/main/python/mobile.py', 'android/app/src/main/python/snapshot_mobile.py', '.github/workflows/ci.yml',
     '.github/ISSUE_TEMPLATE/bug.md', '.github/ISSUE_TEMPLATE/feature.md', '.github/ISSUE_TEMPLATE/persona.md',

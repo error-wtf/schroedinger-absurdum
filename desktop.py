@@ -27,6 +27,48 @@ def show_json(value):
     return json.dumps(value, ensure_ascii=False, indent=2)
 
 
+def apply_app_icon(window):
+    """Apply the original WHO ARE YOU? icon to any Tk window."""
+    try:
+        ico = engine.ROOT / 'assets' / 'icon.ico'
+        png = engine.ROOT / 'assets' / 'who-are-you.png'
+        if ico.is_file() and window.tk.call('tk', 'windowingsystem') == 'win32':
+            window.iconbitmap(default=str(ico))
+        elif png.is_file():
+            img = tk.PhotoImage(file=str(png))
+            window._app_icon = img
+            window.iconphoto(True, img)
+    except tk.TclError:
+        pass
+
+
+WELCOME_GUIDE = """Willkommen bei SCHRÖDINGER ABSURDUM!
+Alles läuft lokal auf deinem Gerät. Nichts wird ohne deine Freigabe gesendet.
+
+So nutzt du die App in 4 einfachen Schritten:
+
+  0. Ersteinrichtung (Wizard)
+     Startet einen kurzen, freiwilligen Assistenten für DNS-Schutz und Löschanfragen.
+
+  1. PREVENTION — Tracking verhindern
+     Klicke links auf „DNS & Schutz-Setup“, um deinen DNS zu prüfen oder einen
+     eigenen Resolver (AdGuard, Pi-hole, DoT/DoH) unverbindlich vorzuschauen.
+
+  2. OBFUSCATION — Profilbildung erschweren
+     • „Personas erzeugen“: Zeigt fiktive Such- und Interessensprofile (48 Starter).
+     • „Isolierter Browser“: Öffnet Chrome/Brave/Edge in einem eigenen Profil ohne
+       deine echten Cookies oder Logins.
+     • „Persona Studio“ & „Snapshot Manager“: Eigene Personas & Snapshots verwalten.
+
+  3. & 4. ERASURE & ENFORCEMENT — Gespeicherte Daten löschen & Rechte durchsetzen
+     Klicke auf „Data Rights Center öffnen“, um:
+     • geprüfte europäische & internationale Datenbroker zu durchsuchen,
+     • alle 7 DSGVO-Anträge (Auskunft, Löschung, Widerspruch, Beschwerde…) vorzubereiten,
+     • Fristen (30/45 Tage) zu überwachen, Antworten lokal zu prüfen und
+     • ein vollständiges Nachweis-ZIP für Beschwerden zu exportieren.
+"""
+
+
 class Desktop:
     def __init__(self, window):
         import os
@@ -34,47 +76,62 @@ class Desktop:
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.job = None
         self.buttons = []
-        window.title('SCHRÖDINGER ABSURDUM')
-        window.geometry('920x660')
-        window.minsize(640, 480)
+        window.title('SCHRÖDINGER ABSURDUM — WHO ARE YOU?')
+        window.geometry('980x680')
+        window.minsize(720, 520)
         window.configure(background=BG)
         window.protocol('WM_DELETE_WINDOW', self.close)
+        apply_app_icon(window)
+
         header = tk.Frame(window, bg=BG)
-        header.pack(fill='x', padx=26, pady=(20, 8))
+        header.pack(fill='x', padx=22, pady=(16, 10))
         tk.Label(header, text='SCHRÖDINGER ABSURDUM', bg=BG, fg=ACCENT,
-                 font=('TkDefaultFont', 22, 'bold')).pack(side='left')
-        tk.Label(header, text='WHO ARE YOU? · ERROR.WTF', bg=BG, fg=TEXT,
-                 font=('TkDefaultFont', 10)).pack(side='right', pady=(8, 0))
+                 font=('TkDefaultFont', 20, 'bold')).pack(side='left')
+        tk.Label(header, text='WHO ARE YOU? · PREVENT · OBFUSCATE · ERASE · ENFORCE', bg=BG, fg=TEXT,
+                 font=('TkDefaultFont', 10)).pack(side='right', pady=(6, 0))
 
-        pillars = tk.Frame(window, bg=BG)
-        pillars.pack(fill='x', padx=24, pady=(0, 10))
-        self.add_button(pillars, 'Ersteinrichtung (Wizard)', self.wizard)
-        self.add_button(pillars, '1. Prevention: Privacy / DNS', self.privacy_center)
-        self.add_action(pillars, '2. Obfuscation: Personas', sample)
-        self.add_button(pillars, '3. & 4. Erasure & Enforcement: Data Rights Center', self.data_rights_center)
+        body = tk.Frame(window, bg=BG)
+        body.pack(fill='both', expand=True, padx=22, pady=(0, 10))
 
-        actions = tk.Frame(window, bg=BG)
-        actions.pack(fill='x', padx=24, pady=(0, 8))
-        self.add_action(actions, 'Privacy Lab starten', lambda: show_json(privacy_lab.run(42, 1000)))
-        self.add_action(actions, 'DSGVO-Auskunft', lambda: data_rights.render('auskunft'))
-        for name, run in (('Persona Studio', self.studio), ('Quellen', self.sources)):
-            self.add_button(actions, name, run)
-        privacy = tk.Frame(window, bg=BG)
-        privacy.pack(fill='x', padx=24, pady=(0, 12))
-        self.add_button(privacy, 'Persona Snapshot Manager', self.snapshots)
-        self.add_button(privacy, 'Isolierter Browser', self.isolated_browser)
-        self.add_button(privacy, 'Lokaler Betrieb', self.runtime_panel)
-        panel = tk.Frame(window, bg=PANEL)
-        panel.pack(fill='both', expand=True, padx=26, pady=(0, 14))
+        nav = tk.Frame(body, bg=BG, width=290)
+        nav.pack(side='left', fill='y', padx=(0, 14))
+        nav.pack_propagate(False)
+
+        self._nav_section(nav, 'START · SCHRITT FÜR SCHRITT')
+        self._nav_btn(nav, 'Ersteinrichtung (Wizard)', self.wizard)
+
+        self._nav_section(nav, '1. PREVENTION (TRACKING STOPPEN)')
+        self._nav_btn(nav, 'DNS & Schutz-Setup', self.privacy_center)
+
+        self._nav_section(nav, '2. OBFUSCATION (PROFILE VERWISCHEN)')
+        self._nav_action(nav, 'Personas erzeugen (48 Starter)', sample)
+        self._nav_btn(nav, 'Isolierter Browser (ohne Cookies)', self.isolated_browser)
+        self._nav_btn(nav, 'Persona Studio (bearbeiten)', self.studio)
+        self._nav_btn(nav, 'Snapshot Manager', self.snapshots)
+
+        self._nav_section(nav, '3. & 4. ERASURE & ENFORCEMENT')
+        self._nav_btn(nav, 'Data Rights Center öffnen', self.data_rights_center)
+        self._nav_action(nav, 'Schnell-Entwurf: DSGVO-Auskunft', lambda: data_rights.render('auskunft'))
+
+        self._nav_section(nav, 'FORSCHUNG & SYSTEM')
+        self._nav_action(nav, 'Privacy Lab starten', lambda: show_json(privacy_lab.run(42, 1000)))
+        self._nav_btn(nav, 'Lokaler Betrieb & Status', self.runtime_panel)
+        self._nav_btn(nav, 'Quellen & Datenbestand', self.sources)
+
+        panel = tk.Frame(body, bg=PANEL)
+        panel.pack(side='right', fill='both', expand=True)
         scrollbar = ttk.Scrollbar(panel)
         scrollbar.pack(side='right', fill='y')
-        self.output = tk.Text(panel, wrap='word', bg=PANEL, fg=TEXT, padx=16, pady=14,
+        self.output = tk.Text(panel, wrap='word', bg=PANEL, fg=TEXT, padx=18, pady=16,
                               highlightthickness=0, borderwidth=0, yscrollcommand=scrollbar.set,
-                              font=('TkDefaultFont', 12), state='disabled')
+                              font=('TkDefaultFont', 11), state='normal')
+        self.output.insert('1.0', WELCOME_GUIDE)
+        self.output.configure(state='disabled')
         self.output.pack(fill='both', expand=True)
         scrollbar.configure(command=self.output.yview)
-        self.status = tk.StringVar(value='PREVENT · OBFUSCATE · ERASE · ENFORCE — Lokal & offline-fähig')
-        tk.Label(window, textvariable=self.status, bg=BG, fg=TEXT).pack(anchor='w', padx=26, pady=(0, 12))
+
+        self.status = tk.StringVar(value='Bereit — wähle links einen Schritt oder starte die Ersteinrichtung.')
+        tk.Label(window, textvariable=self.status, bg=BG, fg=TEXT).pack(anchor='w', padx=22, pady=(0, 12))
         if not os.environ.get('SCHROEDINGER_NO_WIZARD'):
             try:
                 import data_rights_center
@@ -82,6 +139,19 @@ class Desktop:
                     window.after(200, self.wizard)
             except Exception:
                 pass
+
+    def _nav_section(self, parent, title):
+        tk.Label(parent, text=title, bg=BG, fg=ACCENT,
+                 font=('TkDefaultFont', 9, 'bold')).pack(anchor='w', pady=(10, 3))
+
+    def _nav_btn(self, parent, label, action):
+        button = ttk.Button(parent, text=label, command=action)
+        button.pack(fill='x', pady=2)
+        self.buttons.append(button)
+        return button
+
+    def _nav_action(self, parent, label, action):
+        return self._nav_btn(parent, label, lambda: self.run(action))
 
     def add_button(self, parent, label, action):
         button = ttk.Button(parent, text=label, command=action)

@@ -69,8 +69,23 @@ class FirstRunWizard:
 
         footer = tk.Frame(self.window, bg=BG)
         footer.pack(fill='x', padx=20, pady=(6, 16))
-        ttk.Button(footer, text='Später / Überspringen', command=self.skip).pack(side='left')
-        ttk.Button(footer, text='Einrichtung abschließen', command=self.finish).pack(side='right')
+        ttk.Button(footer, text='Überspringen', command=self.skip).pack(side='left')
+        self.finish_btn = ttk.Button(footer, text='Einrichtung abschließen', command=self.finish)
+        self.finish_btn.pack(side='right')
+        self.next_btn = ttk.Button(footer, text='Weiter →', command=self.next_tab)
+        self.next_btn.pack(side='right', padx=(0, 6))
+        self.prev_btn = ttk.Button(footer, text='← Zurück', command=self.prev_tab)
+        self.prev_btn.pack(side='right', padx=(0, 6))
+
+    def prev_tab(self):
+        idx = self.notebook.index(self.notebook.select())
+        if idx > 0:
+            self.notebook.select(idx - 1)
+
+    def next_tab(self):
+        idx = self.notebook.index(self.notebook.select())
+        if idx < self.notebook.index('end') - 1:
+            self.notebook.select(idx + 1)
 
     def _build_prevention_tab(self):
         tab = ttk.Frame(self.notebook, padding=14)
