@@ -227,16 +227,20 @@ public final class MainActivity extends Activity {
     }
 
     private void dnsMenu() {
-        String[] keys = {"keep", "custom", "adguard-public", "adguard-family", "adguard-home", "skip"};
+        String[] keys = {"keep", "custom", "adguard-public", "adguard-family", "adguard-home", "hosts-export", "skip"};
         String[] labels = {"Bestehenden DNS unverändert beibehalten", "Eigenen DNS / Pi-hole / AdGuard Home verwenden",
             "Kostenlosen öffentlichen AdGuard DNS verwenden", "AdGuard Family Protection (optional)",
-            "AdGuard Home einrichten (Anleitung)", "DNS-Einrichtung überspringen"};
+            "AdGuard Home einrichten (Anleitung)", "AdGuard + Telemetrie Hosts-Liste erzeugen (AdAway / PersonalDNSfilter)",
+            "DNS-Einrichtung überspringen"};
         new AlertDialog.Builder(this).setTitle("DNS Setup – Vorschau")
             .setSingleChoiceItems(labels, 0, (dialog, index) -> {
                 dialog.dismiss();
                 String choice = keys[index];
                 if (choice.equals("custom")) {
                     customDns();
+                } else if (choice.equals("hosts-export")) {
+                    run((module, seed, data) -> module.callAttr("export_adguard_hosts", data).toString(),
+                        text -> output.setText(text));
                 } else {
                     boolean publicDns = choice.equals("adguard-public") || choice.equals("adguard-family");
                     showDns(choice, publicDns ? "dot" : "dns", "", "", "");

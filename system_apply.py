@@ -7,21 +7,128 @@ import shutil
 import subprocess
 import tempfile
 
+import re
+import time
+import urllib.request
+from pathlib import Path
+
 from shield_setup import dns_plan
 
 HOSTS_BEGIN = '# BEGIN SCHROEDINGER TELEMETRY BLOCK'
 HOSTS_END = '# END SCHROEDINGER TELEMETRY BLOCK'
 BROKER_TELEMETRY_DOMAINS = (
+    # Data Brokers & People Search
+    'acxiom-online.com', 'acxiom.com', 'rlcdn.com', 'liveramp.com', 'bluekai.com',
+    'demdex.net', 'omtrdc.net', 'exelator.com', 'krxd.net', 'lotame.com', 'crwdcntrl.net',
+    'eyeota.net', 'tapad.com', 'nexac.com', 'experian.com', 'equifax.com', 'transunion.com',
+    'lexisnexis.com', 'spokeo.com', 'whitepages.com', 'beenverified.com', 'truthfinder.com',
+    'intelius.com', 'radaris.com', 'mylife.com', 'zoominfo.com', 'clearbit.com', 'apollo.io',
+    'lusha.com', 'pipl.com', 'fullcontact.com', 'towerdata.com', 'infogroup.com', 'neustar.biz',
+    # Ad-Tech & Cross-Site Tracking
     'doubleclick.net', 'googlesyndication.com', 'google-analytics.com', 'googletagmanager.com',
+    'googleadservices.com', 'pagead2.googlesyndication.com', 'adservice.google.com',
     'scorecardresearch.com', 'criteo.com', 'criteo.net', 'taboola.com', 'outbrain.com',
     'adnxs.com', 'rubiconproject.com', 'pubmatic.com', 'openx.net', 'casalemedia.com',
-    'demdex.net', 'omtrdc.net', 'rlcdn.com', 'bluekai.com', 'exelator.com', 'krxd.net',
-    'quantserve.com', 'liveramp.com', 'tapad.com', 'lotame.com', 'crwdcntrl.net',
-    'eyeota.net', 'sharethrough.com', 'teads.tv', 'triplelift.com', 'adsrvr.org',
-    'bidswitch.net', 'mathtag.com', 'nexac.com', 'acxiom-online.com',
-    'telemetry.mozilla.org', 'incoming.telemetry.mozilla.org',
-    'vortex.data.microsoft.com', 'settings-win.data.microsoft.com',
+    'quantserve.com', 'sharethrough.com', 'teads.tv', 'triplelift.com', 'adsrvr.org',
+    'bidswitch.net', 'mathtag.com', 'appnexus.com', 'chartbeat.com', 'hotjar.com',
+    'mixpanel.com', 'amplitude.com', 'segment.io', 'segment.com', 'branch.io', 'adjust.com',
+    'appsflyer.com', 'kochava.com', 'singular.net', 'flurry.com', 'bugsnag.com',
+    'newrelic.com', 'mediamath.com', 'advertising.com', 'adform.net', 'smartadserver.com',
+    # Windows & Microsoft Telemetry
+    'vortex.data.microsoft.com', 'vortex-win.data.microsoft.com', 'settings-win.data.microsoft.com',
+    'telemetry.microsoft.com', 'watson.telemetry.microsoft.com', 'oca.telemetry.microsoft.com',
+    'sqm.telemetry.microsoft.com', 'wes.df.telemetry.microsoft.com', 'rad.msn.com', 'ads.msn.com',
+    'activity.windows.com', 'edge.activity.windows.com', 'feedback.windows.com',
+    'diagnostics.support.microsoft.com', 'v10.events.data.microsoft.com',
+    # Android, OEM, Apple & Social Tracking
+    'app-measurement.com', 'firebaselogging-pa.googleapis.com', 'analytics.query.yahoo.com',
+    'tracking.miui.com', 'data.mistat.xiaomi.com', 'data.mistat.intl.xiaomi.com',
+    'sdkconfig.ad.xiaomi.com', 'samsungcloudsolution.com', 'smetrics.samsung.com',
+    'nmetrics.samsung.com', 'analytics.samsungknox.com', 'metrics.icloud.com',
+    'metrics.apple.com', 'iadsdk.apple.com', 'advertising.apple.com',
+    'log.tiktokv.com', 'analytics.tiktok.com', 'pixel.facebook.com', 'an.facebook.com',
+    # Browser Telemetry
+    'telemetry.mozilla.org', 'incoming.telemetry.mozilla.org', 'tiles.services.mozilla.com',
 )
+
+ADGUARD_BLOCKLIST_URLS = (
+    'https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt',
+    'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt',
+    'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.winoffice.txt',
+    'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.samsung.txt',
+    'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.xiaomi.txt',
+    'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.huawei.txt',
+    'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
+)
+
+_DOMAIN_RE = re.compile(r'^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$')
+_SAFE_EXCLUSIONS = frozenset({
+    'localhost', 'localhost.localdomain', 'local', 'broadcasthost',
+    'ip6-localhost', 'ip6-loopback', 'ip6-localnet', 'ip6-mcastprefix',
+    'ip6-allnodes', 'ip6-allrouters', 'ip6-allhosts',
+})
+
+
+def _blocklist_cache_file() -> Path:
+    base = Path(os.environ.get('SCHROEDINGER_DATA_DIR') or (Path.home() / '.schroedinger'))
+    folder = base / 'blocklists'
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / 'adguard_merged.txt'
+
+
+def _parse_blocklist_text(text: str) -> list[str]:
+    """Parse AdGuard ||domain^, hosts-file (0.0.0.0/127.0.0.1), or plain domain lists."""
+    found: list[str] = []
+    for raw in text.splitlines():
+        line = raw.split('#', 1)[0].strip().lower()
+        if not line or line.startswith(('!', '[', '@@', '/')):
+            continue
+        if line.startswith('||') and '^' in line:
+            cand = line[2:].split('^', 1)[0].split('$', 1)[0].strip('.')
+        else:
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] in ('0.0.0.0', '127.0.0.1', '::', '::1'):
+                cand = parts[1].strip('.')
+            elif len(parts) == 1:
+                cand = parts[0].strip('.')
+            else:
+                continue
+        if cand and cand not in _SAFE_EXCLUSIONS and _DOMAIN_RE.match(cand):
+            found.append(cand)
+    return found
+
+
+def collect_telemetry_domains(fetch_lists: bool = False, max_domains: int = 120_000, timeout: float = 6.0) -> list[str]:
+    """Return deduplicated broker + AdGuard/HaGeZi/StevenBlack telemetry domains."""
+    cache = _blocklist_cache_file()
+    domains: set[str] = set(BROKER_TELEMETRY_DOMAINS)
+    if cache.is_file():
+        try:
+            age = time.time() - cache.stat().st_mtime
+            cached = [line.strip() for line in cache.read_text(encoding='utf-8', errors='replace').splitlines() if line.strip()]
+            domains.update(cached)
+            if age < 86400 and len(cached) > 100:
+                fetch_lists = False
+        except OSError:
+            pass
+    if fetch_lists:
+        fetched: set[str] = set()
+        for url in ADGUARD_BLOCKLIST_URLS:
+            try:
+                req = urllib.request.Request(url, headers={'User-Agent': 'SchroedingerAbsurdum/1.0'})
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    body = resp.read(16 * 1024 * 1024).decode('utf-8', errors='replace')
+                fetched.update(_parse_blocklist_text(body))
+            except Exception:
+                continue
+        if fetched:
+            domains.update(fetched)
+            ordered_cache = sorted(domains)[:max_domains]
+            try:
+                cache.write_text('\n'.join(ordered_cache) + '\n', encoding='utf-8')
+            except OSError:
+                pass
+    return sorted(domains)[:max_domains]
 
 
 def _sys() -> str:
@@ -215,6 +322,22 @@ def reset_dns() -> dict:
     raise RuntimeError(f'Zurücksetzen auf {sys_name} nicht verfügbar.')
 
 
+def _count_blocked_in_text(text: str) -> int:
+    if HOSTS_BEGIN not in text or HOSTS_END not in text:
+        return 0
+    inside, count = False, 0
+    for line in text.splitlines():
+        s = line.strip()
+        if s == HOSTS_BEGIN:
+            inside = True
+            continue
+        if s == HOSTS_END:
+            break
+        if inside and s.startswith('0.0.0.0 '):
+            count += len(s.split()) - 1
+    return count
+
+
 def telemetry_status() -> dict:
     """Check whether the SCHRÖDINGER broker/telemetry block is active in the system hosts file."""
     path = _hosts_path()
@@ -222,7 +345,8 @@ def telemetry_status() -> dict:
         with open(path, 'r', encoding='utf-8', errors='replace') as fh:
             text = fh.read()
         active = HOSTS_BEGIN in text and HOSTS_END in text
-        return {'active': active, 'hosts_path': path, 'domains_count': len(BROKER_TELEMETRY_DOMAINS)}
+        count = _count_blocked_in_text(text) if active else len(collect_telemetry_domains(fetch_lists=False))
+        return {'active': active, 'hosts_path': path, 'domains_count': count}
     except OSError as exc:
         return {'active': False, 'hosts_path': path, 'error': str(exc)}
 
@@ -263,7 +387,10 @@ def _write_hosts(new_text: str) -> None:
                 proc = _run_elevated(['cmd', '/c', 'copy', '/Y', tmp_path, path])
                 if proc.returncode != 0:
                     raise RuntimeError('Hosts-Aktualisierung unter Windows erfordert Administrator-Rechte.')
-            subprocess.run(['ipconfig', '/flushdns'], capture_output=True, check=False)
+            subprocess.run(
+                ['ipconfig', '/flushdns'], capture_output=True, check=False,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            )
         else:
             raise RuntimeError(f'Hosts-Schreiben auf {sys_name} nicht unterstützt.')
     finally:
@@ -273,18 +400,32 @@ def _write_hosts(new_text: str) -> None:
             pass
 
 
-def apply_telemetry_block() -> dict:
-    """Sinkhole known data-broker & tracker telemetry domains in the system hosts file."""
+def build_hosts_block(domains: list[str] | tuple[str, ...], per_line: int = 1, include_ipv6: bool = False) -> str:
+    """Format a hosts block section from a domain list."""
+    lines = [HOSTS_BEGIN]
+    if per_line > 1:
+        for idx in range(0, len(domains), per_line):
+            lines.append('0.0.0.0 ' + ' '.join(domains[idx:idx + per_line]))
+    else:
+        for dom in domains:
+            lines.append(f'0.0.0.0 {dom}')
+            if include_ipv6:
+                lines.append(f':: {dom}')
+    lines.append(HOSTS_END)
+    return '\n'.join(lines) + '\n'
+
+
+def apply_telemetry_block(fetch_lists: bool = True) -> dict:
+    """Sinkhole data-broker, AdGuard, HaGeZi & OS telemetry domains in the system hosts file."""
     path = _hosts_path()
+    domains = collect_telemetry_domains(fetch_lists=fetch_lists)
     with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         base = _strip_block(fh.read())
-    block_lines = [HOSTS_BEGIN]
-    for dom in BROKER_TELEMETRY_DOMAINS:
-        block_lines.append(f'0.0.0.0 {dom}')
-        block_lines.append(f':: {dom}')
-    block_lines.append(HOSTS_END)
-    _write_hosts(base + '\n' + '\n'.join(block_lines) + '\n')
-    return {'active': True, 'domains_blocked': len(BROKER_TELEMETRY_DOMAINS), 'hosts_path': path}
+    per_line = 8 if _sys() == 'windows' else 1
+    include_ipv6 = len(domains) <= 500
+    block_text = build_hosts_block(domains, per_line=per_line, include_ipv6=include_ipv6)
+    _write_hosts(base + '\n' + block_text)
+    return {'active': True, 'domains_blocked': len(domains), 'hosts_path': path}
 
 
 def reset_telemetry_block() -> dict:

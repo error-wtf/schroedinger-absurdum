@@ -137,3 +137,20 @@ def import_zip(seed, data, source):
     if not set(added) <= set(engine.catalog_ids(root, storage)):
         raise ValueError('Import konnte nicht indexiert werden.')
     return 'Importiert: ' + ', '.join(added)
+
+
+def export_adguard_hosts(data_dir):
+    import system_apply
+    domains = system_apply.collect_telemetry_domains(fetch_lists=True)
+    text = '# SCHROEDINGER ABSURDUM — AdGuard + HaGeZi + Android/Broker Hosts\n' + system_apply.build_hosts_block(
+        domains, per_line=1, include_ipv6=False
+    )
+    out = Path(data_dir) / 'schroedinger-adguard-hosts.txt'
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding='utf-8')
+    return json.dumps({
+        'ok': True,
+        'domains_blocked': len(domains),
+        'hosts_file': str(out),
+        'hint': 'Nutze diese Datei direkt in AdAway / PersonalDNSfilter / RethinkDNS oder aktiviere AdGuard Private DNS (dns.adguard-dns.com).',
+    }, ensure_ascii=False, indent=2)

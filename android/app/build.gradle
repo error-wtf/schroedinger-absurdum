@@ -38,7 +38,7 @@ chaquopy {
 
 tasks.register('syncSharedPython', Sync) {
     from(core) {
-        include 'engine.py', 'version.py', 'runtime_control.py', 'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'data_rights_center.py', 'autopilot.py', 'real_obfuscation.py', 'platform_support.py', 'data_rights_core/*.py', 'data_rights_core/data/*.json', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json', 'persona_sources.py', 'snapshot_verify.py', 'shield_setup.py', 'shield_hosts.py', 'snapshot_updates.py', 'snapshot_catalog.py', 'snapshot_manager.py', 'source_feed.py', 'ed25519_verify.py'
+        include 'engine.py', 'version.py', 'runtime_control.py', 'privacy_lab.py', 'privacy_audit.py', 'data_rights.py', 'data_rights_center.py', 'autopilot.py', 'real_obfuscation.py', 'system_apply.py', 'platform_support.py', 'data_rights_core/*.py', 'data_rights_core/data/*.json', 'observable.py', 'observable_queries.json', 'sensitivity_policy.json', 'persona_sources.py', 'snapshot_verify.py', 'shield_setup.py', 'shield_hosts.py', 'snapshot_updates.py', 'snapshot_catalog.py', 'snapshot_manager.py', 'source_feed.py', 'ed25519_verify.py'
     }
     into(generatedPython)
 }
