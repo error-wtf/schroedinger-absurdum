@@ -30,8 +30,69 @@ SMTP_HELP = ('Sending from here uses your own free mailbox. Create an "app passw
              'For a provider it does not know, "send" asks for the sending server too (FDB_SMTP_HOST skips that question; add FDB_SMTP_PORT=465 if the server only takes encrypted connections there). No app password? Use the send page instead; it needs nothing.')
 
 
+_DETECTED_SMTP: dict[str, str] = {}
+
+
+def _autodetect_smtp_host(domain: str) -> str:
+    """Auto-detect SMTP submission host for custom domains via DNS MX or smtp./mail. probes."""
+    if not domain:
+        return ''
+    if domain in _DETECTED_SMTP:
+        return _DETECTED_SMTP[domain]
+    import shutil
+    import socket
+    import subprocess
+
+    candidates: list[str] = []
+    if shutil.which('dig'):
+        try:
+            mx_out = subprocess.check_output(
+                ['dig', '+short', 'MX', domain], stderr=subprocess.DEVNULL, text=True, timeout=4
+            )
+            for line in mx_out.splitlines():
+                parts = line.split()
+                if len(parts) == 2:
+                    mx_host = parts[1].rstrip('.').lower()
+                    if 'google.com' in mx_host or 'googlemail.com' in mx_host:
+                        candidates.append('smtp.gmail.com')
+                    elif 'outlook.com' in mx_host:
+                        candidates.append('smtp.office365.com')
+                    elif 'hostinger.com' in mx_host:
+                        candidates.append('smtp.hostinger.com')
+                    elif 'ionos.' in mx_host or 'kundenserver.de' in mx_host:
+                        candidates.append('smtp.ionos.de')
+                    elif 'strato.' in mx_host or 'rzone.de' in mx_host:
+                        candidates.append('smtp.strato.de')
+                    elif 'your-server.de' in mx_host:
+                        candidates.append('mail.your-server.de')
+                    elif 'ovh.net' in mx_host:
+                        candidates.append('ssl0.ovh.net')
+                    elif 'zoho.eu' in mx_host:
+                        candidates.append('smtp.zoho.eu')
+                    elif 'zoho.com' in mx_host:
+                        candidates.append('smtp.zoho.com')
+                    elif 'fastmail.com' in mx_host:
+                        candidates.append('smtp.fastmail.com')
+                    elif mx_host:
+                        candidates.append(mx_host)
+        except Exception:
+            pass
+
+    candidates.extend([f'smtp.{domain}', f'mail.{domain}'])
+    for host in dict.fromkeys(candidates):
+        for port in (587, 465):
+            try:
+                with socket.create_connection((host, port), timeout=2):
+                    _DETECTED_SMTP[domain] = host
+                    return host
+            except OSError:
+                continue
+    return ''
+
+
 def smtp_host(profile):
-    return os.environ.get('FDB_SMTP_HOST') or FREE_MAIL.get(addresses.email_domain(profile['email']), '')
+    domain = addresses.email_domain(profile['email'])
+    return os.environ.get('FDB_SMTP_HOST') or FREE_MAIL.get(domain) or _autodetect_smtp_host(domain)
 
 
 # Your own provider refusing to send more is not a dead broker address (issue 139). Posteo answers a new account's 51st
