@@ -11,9 +11,74 @@ def sample(seed_dir, data_dir):
     return '\n\n'.join(f"{row['persona']}\n{row['query']}" for row in records)
 
 
-def obfuscate_real(count=4):
+def obfuscate_real(seed_dir='', data_dir='', count=3):
+    import os
     import real_obfuscation
-    return json.dumps(real_obfuscation.run_real_obfuscation(count=count, delay_seconds=0.3), indent=2, ensure_ascii=False)
+    if seed_dir:
+        engine.ROOT = Path(seed_dir)
+    if data_dir:
+        engine.DATA_ROOT = Path(data_dir)
+    return json.dumps(real_obfuscation.run_real_obfuscation(count=count, delay_seconds=1.0), indent=2, ensure_ascii=False)
+
+
+def start_obf_loop(seed_dir, data_dir):
+    import real_obfuscation
+    engine.ROOT = Path(seed_dir)
+    engine.DATA_ROOT = Path(data_dir)
+    res = real_obfuscation.OBFUSCATION_LOOP.start(interval_seconds=15.0, batch_size=2)
+    return json.dumps(res, indent=2, ensure_ascii=False)
+
+
+def stop_obf_loop():
+    import real_obfuscation
+    return json.dumps(real_obfuscation.OBFUSCATION_LOOP.stop(), indent=2, ensure_ascii=False)
+
+
+def obf_loop_status():
+    import real_obfuscation
+    loop = real_obfuscation.OBFUSCATION_LOOP
+    return json.dumps({'running': loop.running, 'total_sent': loop.total_sent, 'last_batch': loop.last_batch}, indent=2, ensure_ascii=False)
+
+
+def run_autopilot(seed_dir, data_dir, name, email, mail_user='', password='', smtp_host='', include_international=False):
+    import os
+    engine.ROOT = Path(seed_dir)
+    engine.DATA_ROOT = Path(data_dir)
+    os.environ['SCHROEDINGER_DATA_RIGHTS_HOME'] = str(Path(data_dir) / 'data_rights')
+    if mail_user.strip():
+        os.environ['FDB_SMTP_USER'] = mail_user.strip()
+    else:
+        os.environ.pop('FDB_SMTP_USER', None)
+    if smtp_host.strip():
+        os.environ['FDB_SMTP_HOST'] = smtp_host.strip()
+    else:
+        os.environ.pop('FDB_SMTP_HOST', None)
+
+    import autopilot
+    import data_rights_center as center
+
+    if name.strip() and email.strip():
+        center.configure_profile(name=name.strip(), email=email.strip(), place='eu')
+    pw = password.strip()
+    report = autopilot.AUTOPILOT.run_cycle(
+        dns_choice='keep',
+        launch_browser=False,
+        real_obfuscation_enabled=True,
+        include_international=bool(include_international),
+        auto_draft_limit=500,
+        auto_send=bool(pw),
+        auto_imap=bool(pw),
+        smtp_password=pw,
+    )
+    autopilot.AUTOPILOT.start_background(
+        interval_seconds=900,
+        dns_choice='keep',
+        include_international=bool(include_international),
+        auto_send=bool(pw),
+        auto_imap=bool(pw),
+        smtp_password=pw,
+    )
+    return json.dumps(report, indent=2, ensure_ascii=False)
 
 
 def benchmark():

@@ -65,13 +65,23 @@ public final class MainActivity extends Activity {
         subtitle.setTextSize(13);
         content.addView(subtitle);
 
+        Button autopilotBtn = new Button(this);
+        autopilotBtn.setText("0. Autopilot (Vollautomatische Löschung)");
+        autopilotBtn.setOnClickListener(v -> autopilotDialog());
+        content.addView(autopilotBtn);
+        actions.add(autopilotBtn);
+
         Button privacy = new Button(this);
         privacy.setText("1. Prevention · DNS-Schutz prüfen");
         privacy.setOnClickListener(v -> dnsMenu());
         content.addView(privacy);
         actions.add(privacy);
 
-        addAction(content, "2. Obfuscation · Personas erzeugen", "sample");
+        Button obfBtn = new Button(this);
+        obfBtn.setText("2. Obfuscation · Google-Loop & Personas");
+        obfBtn.setOnClickListener(v -> obfuscationMenu());
+        content.addView(obfBtn);
+        actions.add(obfBtn);
 
         Button studio = new Button(this);
         studio.setText("   ↳ Persona Studio & Snapshots");
@@ -102,6 +112,60 @@ public final class MainActivity extends Activity {
         scroll.addView(output);
         content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(content);
+    }
+
+    private void autopilotDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        form.setPadding(pad, pad, pad, pad);
+        EditText nameBox = new EditText(this);
+        nameBox.setHint("Name (für DSGVO-Anträge)");
+        EditText emailBox = new EditText(this);
+        emailBox.setHint("E-Mail-Adresse");
+        EditText userBox = new EditText(this);
+        userBox.setHint("Mail-Benutzer (falls anders als E-Mail)");
+        EditText passBox = new EditText(this);
+        passBox.setHint("App-Passwort (für Auto-Versand & IMAP)");
+        passBox.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText smtpBox = new EditText(this);
+        smtpBox.setHint("SMTP-Server (optional)");
+        android.widget.CheckBox intlBox = new android.widget.CheckBox(this);
+        intlBox.setText("Auch internationale Datenbroker einbeziehen");
+        for (android.view.View v : new android.view.View[]{nameBox, emailBox, userBox, passBox, smtpBox, intlBox}) {
+            form.addView(v);
+        }
+        new AlertDialog.Builder(this).setTitle("0. Autopilot starten")
+            .setView(form)
+            .setPositiveButton("Starten", (d, w) -> {
+                String n = nameBox.getText().toString();
+                String e = emailBox.getText().toString();
+                String u = userBox.getText().toString();
+                String p = passBox.getText().toString();
+                String s = smtpBox.getText().toString();
+                boolean intl = intlBox.isChecked();
+                run((module, seed, data) -> module.callAttr("run_autopilot", seed, data, n, e, u, p, s, intl).toString());
+            })
+            .setNegativeButton("Abbrechen", null)
+            .show();
+    }
+
+    private void obfuscationMenu() {
+        String[] items = {
+            "Google-Obfuscation (1 Runde jetzt senden)",
+            "Google-Obfuscation-Loop starten (Hintergrund)",
+            "Google-Obfuscation-Loop stoppen",
+            "Loop-Status anzeigen",
+            "Persona-Beispiele anzeigen"
+        };
+        new AlertDialog.Builder(this).setTitle("2. Obfuscation (Google)")
+            .setItems(items, (d, i) -> {
+                if (i == 0) run((module, seed, data) -> module.callAttr("obfuscate_real", seed, data, 3).toString());
+                else if (i == 1) run((module, seed, data) -> module.callAttr("start_obf_loop", seed, data).toString());
+                else if (i == 2) run((module, seed, data) -> module.callAttr("stop_obf_loop").toString());
+                else if (i == 3) run((module, seed, data) -> module.callAttr("obf_loop_status").toString());
+                else execute("sample");
+            }).setNegativeButton("Schließen", null).show();
     }
 
     private void studioOrSnapshotMenu() {
