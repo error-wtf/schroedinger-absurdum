@@ -19,10 +19,12 @@ OutFile "${OUT}"
 VIProductVersion "1.0.0.0"
 VIAddVersionKey "ProductName" "Schroedinger Absurdum"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "FileDescription" "Offline privacy tool installer (requires Python)"
+VIAddVersionKey "FileDescription" "SCHROEDINGER ABSURDUM 1.0.0 Privacy Suite Installer"
 VIAddVersionKey "CompanyName" "ERROR.WTF"
 
 !define MUI_ABORTWARNING
+!define MUI_ICON "${CORE}\assets\icon.ico"
+!define MUI_UNICON "${CORE}\assets\icon.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${CORE}\public-release\LICENSE"
 Page custom DnsInfo
@@ -57,13 +59,13 @@ Section "Schroedinger Absurdum" SecClient
   File /r "${CORE}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\Schroedinger"
-  CreateShortcut "$SMPROGRAMS\Schroedinger\Schroedinger.lnk" "$INSTDIR\app\launchers\installed.cmd"
+  CreateShortcut "$SMPROGRAMS\Schroedinger\Schroedinger.lnk" "$INSTDIR\app\launchers\installed.cmd" "" "$INSTDIR\app\assets\icon.ico" 0
   CreateShortcut "$SMPROGRAMS\Schroedinger\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
 SectionEnd
 
 Section /o "Desktop-Verknüpfung / Desktop shortcut" SecShortcut
   SetShellVarContext current
-  CreateShortcut "$DESKTOP\Schroedinger.lnk" "$INSTDIR\app\launchers\installed.cmd"
+  CreateShortcut "$DESKTOP\Schroedinger.lnk" "$INSTDIR\app\launchers\installed.cmd" "" "$INSTDIR\app\assets\icon.ico" 0
 SectionEnd
 
 Section "Uninstall"

@@ -2,28 +2,25 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Italiano](README.it.md)
 
-## Software 0.9.0-rc.3 (prerelease)
+## Software 1.0.0
 
-[Release and notes](https://github.com/error-wtf/schroedinger-absurdum/releases/tag/v0.9.0-rc.3) · [SHA256SUMS](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SHA256SUMS) · [RELEASE_MANIFEST.json](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/RELEASE_MANIFEST.json) · [SBOM.cdx.json](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SBOM.cdx.json) · [Installation](PLATFORMS.md).
+[Release and notes](https://github.com/error-wtf/schroedinger-absurdum/releases/tag/v1.0.0) · [Installation](PLATFORMS.md).
 
-All rows below point to publicly verified release assets. No stable certification, production APK, notarized DMG or AppImage is offered in this release. The portable packages contain launchers and Python source, not a bundled desktop runtime. Keep your current DNS by default; changing it is not part of installation. [Native checks against the exact published bytes](https://github.com/error-wtf/schroedinger-absurdum/actions/runs/47580374250) are separate from builds made by CI from the same source.
+All rows below point to the `v1.0.0` release assets. Keep your current DNS by default; changing it is only applied when you explicitly choose it inside the app.
 
 | Format and scope | Direct download | Bytes |
 |---|---|---:|
-| Persona schema JSON | [PERSONA_SCHEMA.json](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/PERSONA_SCHEMA.json) | 1,146 |
-| Termux source launcher; no production APK | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Android-Termux.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Android-Termux.zip) | 329,054 |
-| Fictional template dataset | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Custom-Persona-Template.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Custom-Persona-Template.zip) | 831 |
-| Client and library; no Python or AI bundled | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Full-Offline.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Full-Offline.zip) | 507,931 |
-| Linux POSIX launcher; tested on x86_64 | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Linux-x64-Portable.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Linux-x64-Portable.zip) | 329,052 |
-| Read-only server source and Docker recipe, no image | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-MCP-SelfHosting.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-MCP-SelfHosting.zip) | 208,396 |
-| Matches signed data edition 1.1.0; use detached official signature | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Persona-Snapshot.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Persona-Snapshot.zip) | 121,699 |
-| Frozen public source and tests | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Source.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Source.zip) | 507,895 |
-| Python CLI/GUI with locally installed Python/Tk | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Standalone.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Standalone.zip) | 329,954 |
-| Windows PowerShell launcher tested natively; requires Python/Tk | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Windows-x64-Portable.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Windows-x64-Portable.zip) | 329,457 |
-| Unsigned NSIS setup; exact install, upgrade and removal tested on Windows Server 2025 x64 | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Windows-x64-Setup.exe](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-Windows-x64-Setup.exe) | 632,516 |
-| Python launcher tested natively on Intel and Apple Silicon; no .app or DMG download | [SCHROEDINGER-ABSURDUM-0.9.0-rc.3-macOS-Portable.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/SCHROEDINGER-ABSURDUM-0.9.0-rc.3-macOS-Portable.zip) | 329,065 |
-| Termux prefix; not a Debian desktop installer | [schroedinger-absurdum-termux_0.9.0-rc.3_all.deb](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/schroedinger-absurdum-termux_0.9.0-rc.3_all.deb) | 282,288 |
-| Linux, Architecture: all; lifecycle on Ubuntu amd64 and extracted launcher on ARM64 | [schroedinger-absurdum_0.9.0-rc.3_all.deb](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v0.9.0-rc.3/schroedinger-absurdum_0.9.0-rc.3_all.deb) | 282,692 |
+| Native Android APK (Qt/Chaquopy with Autopilot & Google Obfuscation Loop) | [SCHROEDINGER-ABSURDUM-1.0.0-Android.apk](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-Android.apk) | 37,285,092 |
+| Termux source launcher | [SCHROEDINGER-ABSURDUM-1.0.0-Android-Termux.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-Android-Termux.zip) | 618,577 |
+| Full Offline client and library | [SCHROEDINGER-ABSURDUM-1.0.0-Full-Offline.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-Full-Offline.zip) | 858,337 |
+| Linux POSIX launcher (`x86_64` / ARM64) | [SCHROEDINGER-ABSURDUM-1.0.0-Linux-x64-Portable.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-Linux-x64-Portable.zip) | 618,575 |
+| Read-only Persona MCP server source & Docker recipe | [SCHROEDINGER-ABSURDUM-1.0.0-MCP-SelfHosting.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-MCP-SelfHosting.zip) | 207,496 |
+| Public source and tests | [SCHROEDINGER-ABSURDUM-1.0.0-Source.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-Source.zip) | 858,301 |
+| Python CLI/GUI standalone archive | [SCHROEDINGER-ABSURDUM-1.0.0-Standalone.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-Standalone.zip) | 619,530 |
+| Windows PowerShell / CMD launcher | [SCHROEDINGER-ABSURDUM-1.0.0-Windows-x64-Portable.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-Windows-x64-Portable.zip) | 619,043 |
+| Windows NSIS installer (`Setup.exe`, with WHO ARE YOU? icon & shortcuts) | [SCHROEDINGER-ABSURDUM-1.0.0-Windows-x64-Setup.exe](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-Windows-x64-Setup.exe) | 957,694 |
+| macOS portable launcher (Intel & Apple Silicon) | [SCHROEDINGER-ABSURDUM-1.0.0-macOS-Portable.zip](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/SCHROEDINGER-ABSURDUM-1.0.0-macOS-Portable.zip) | 618,588 |
+| Debian / Ubuntu `.deb` package (`all`) | [schroedinger-absurdum_1.0.0_all.deb](https://github.com/error-wtf/schroedinger-absurdum/releases/download/v1.0.0/schroedinger-absurdum_1.0.0_all.deb) | 489,784 |
 
 ## Persona-Daten (unabhängig von der Software)
 

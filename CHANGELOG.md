@@ -1,3 +1,12 @@
+# 1.0.0 — Unified 4-Pillar Privacy Suite & Autopilot
+
+- Unified 4-pillar architecture: Prevention (DNS/telemetry blocking), Obfuscation (48 personas + real Google Suggest/News loop with 429 cooldown), Erasure (real GDPR requests via SMTP + EU/DE/IT/international broker directory), and Enforcement (IMAP reply classification, automated reminders, escalations, and evidence ZIP export).
+- 1-Click Autopilot & 2-week background loop (`autopilot.py`) handling SMTP submission, IMAP reply tracking, deadline reminders, and escalations automatically across Linux, Windows, macOS, and Android.
+- Native Qt6 desktop GUI (`qt_app.py`) as primary interface alongside updated Android APK (`MainActivity.java`, `mobile.py`) with 1-Click Autopilot and Google Obfuscation Loop.
+- Strict security isolation between real user/GDPR data (`~/.schroedinger/data_rights`, `0o700`/`0o600`) and fictional personas, plus loopback-only local Data Rights MCP (`data_rights_mcp.py`) with `--allow-send` gate.
+- Vendored `gary23w/f-ck_data_brokers` core (`data_rights_core/`, MIT License) with DE/EU SMTP providers, DNS MX auto-detection, UTF-8 `AUTH PLAIN` fallback, and `SMTPServerDisconnected` auto-reconnect.
+- Updated `WHO ARE YOU?` icon assets across desktop, Windows `.ico`, and Android, plus updated documentation and video preview.
+
 # 0.9.0-rc.3 — Consent-based DNS diagnostics
 
 - Separat erlaubter Resolver-Einzeltest für DNS, DoT und DoH, ohne Systemänderung, Redirect, Proxy oder Resolver-Fallback.

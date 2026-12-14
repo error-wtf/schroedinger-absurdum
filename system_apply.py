@@ -49,17 +49,23 @@ def _active_nm_connection() -> str | None:
 
 
 def _active_windows_interface() -> str | None:
+    no_win = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     proc = subprocess.run(
         ['netsh', 'interface', 'show', 'interface'],
-        capture_output=True, text=True, timeout=10, check=False,
+        capture_output=True, text=True, timeout=10, check=False, creationflags=no_win,
     )
-    if proc.returncode != 0:
-        return None
-    for line in proc.stdout.splitlines():
-        low = line.lower()
-        if ('connected' in low or 'verbunden' in low) and ('dedicated' in low or 'dediziert' in low):
-            return line.strip().split(None, 3)[-1]
-    return None
+    if proc.returncode == 0:
+        for line in proc.stdout.splitlines():
+            low = line.lower()
+            if ('connected' in low or 'verbunden' in low) and ('dedicated' in low or 'dediziert' in low):
+                return line.strip().split(None, 3)[-1]
+    ps = subprocess.run(
+        ['powershell', '-NoProfile', '-Command',
+         "(Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1 -ExpandProperty Name)"],
+        capture_output=True, text=True, timeout=10, check=False, creationflags=no_win,
+    )
+    name = (ps.stdout or '').strip()
+    return name or None
 
 
 def _active_macos_services() -> list[str]:
@@ -89,13 +95,18 @@ def _run_elevated(cmd: list[str]) -> subprocess.CompletedProcess:
             capture_output=True, text=True, timeout=120, check=False,
         )
     if sys_name == 'windows':
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+        no_win = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False, creationflags=no_win)
         if proc.returncode == 0:
             return proc
-        ps_cmd = ' '.join('"' + a.replace('"', '`"') + '"' for a in cmd[1:])
+        ps_args = ' '.join('"' + a.replace('"', '`"') + '"' for a in cmd[1:])
+        ps_script = (
+            f'$p = Start-Process -FilePath "{cmd[0]}" -ArgumentList \'{ps_args}\' '
+            '-Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode'
+        )
         return subprocess.run(
-            ['powershell', '-NoProfile', '-Command', f'Start-Process -FilePath "{cmd[0]}" -ArgumentList \'{ps_cmd}\' -Verb RunAs -Wait'],
-            capture_output=True, text=True, timeout=120, check=False,
+            ['powershell', '-NoProfile', '-Command', ps_script],
+            capture_output=True, text=True, timeout=120, check=False, creationflags=no_win,
         )
     return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
 

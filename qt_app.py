@@ -281,9 +281,15 @@ class MainWindow(QMainWindow):
         self._refresh_all()
 
     def _apply_icon(self):
+        ico = ROOT / 'assets' / 'icon.ico'
         png = ROOT / 'assets' / 'who-are-you.png'
-        if png.is_file():
-            self.setWindowIcon(QIcon(str(png)))
+        chosen = ico if (sys.platform == 'win32' and ico.is_file()) else (png if png.is_file() else ico)
+        if chosen.is_file():
+            icon = QIcon(str(chosen))
+            self.setWindowIcon(icon)
+            app = QApplication.instance()
+            if app is not None:
+                app.setWindowIcon(icon)
 
     @staticmethod
     def _card() -> tuple[QFrame, QVBoxLayout]:
@@ -760,6 +766,12 @@ def main(argv: list[str] | None = None) -> None:
         from desktop import main as tk_main
         tk_main()
         return
+    if sys.platform == 'win32':
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('wtf.error.schroedinger.absurdum')
+        except Exception:
+            pass
     app = QApplication(sys.argv[:1])
     app.setStyleSheet(DARK_QSS)
     win = MainWindow()
