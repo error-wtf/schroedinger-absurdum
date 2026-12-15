@@ -112,7 +112,7 @@ Für maximalen Dauerbetrieb (auch ohne offenes GUI-Fenster) unterstützt `schroe
    ```
 
 ### Beispiel-Prompt für deinen lokalen KI-Agenten
-> *„Richte mir SCHRÖDINGER ABSURDUM auf diesem Linux-System als dauerhaften `systemd --user`-Service für alle meine lokalen Thunderbird-E-Mail-Konten ein. Hole benötigte App-Passwörter ausschließlich lokal über die 1Password-CLI (`op`) bzw. `password_cmd`, aktiviere AdGuard DNS sowie den maximalen UFW-/Hosts-Telemetrie-Block und den kontinuierlichen Google-Obfuscation-Loop. Schreibe niemals echte E-Mail-Adressen, Passwörter oder private Serverdaten in das Git-Repository.“*
+> *„Richte mir SCHRÖDINGER ABSURDUM auf diesem Linux-System als dauerhaften `systemd --user`-Service für alle meine lokalen Thunderbird-E-Mail-Konten ein. Hole benötigte App-Passwörter ausschließlich lokal über die 1Password-CLI (`op`) bzw. `password_cmd`, aktiviere AdGuard DNS sowie den maximalen UFW-/Hosts-Telemetrie-Block und den kontinuierlichen Google-Obfuscation-Loop.“*
 
 ## Eigenen Persona-MCP-Server betreiben & Standard-MCP ersetzen
 
