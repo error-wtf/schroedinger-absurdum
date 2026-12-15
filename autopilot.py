@@ -171,3 +171,108 @@ class AutopilotRunner:
 
 
 AUTOPILOT = AutopilotRunner()
+
+
+def _resolve_account_password(acc: dict) -> str:
+    pw = str(acc.get('password') or '').strip()
+    if pw:
+        return pw
+    cmd = acc.get('password_cmd')
+    if cmd:
+        import subprocess
+        try:
+            proc = subprocess.run(cmd if isinstance(cmd, list) else ['sh', '-c', str(cmd)],
+                                  capture_output=True, text=True, timeout=20, check=False)
+            if proc.returncode == 0:
+                return proc.stdout.strip()
+        except Exception:
+            pass
+    return ''
+
+
+def run_multi_account_service(accounts_file: str | None = None, interval_seconds: int = 900, once: bool = False) -> None:
+    """Run continuous 4-pillar protection & multi-account data-broker erasure/IMAP monitoring."""
+    import json
+    import os
+    import signal
+    from pathlib import Path
+    import real_obfuscation
+    import system_apply
+
+    cfg_path = Path(accounts_file or (Path.home() / '.schroedinger' / 'service_accounts.json'))
+    stop_flag = threading.Event()
+
+    def _handle_sig(_signum, _frame):
+        stop_flag.set()
+
+    signal.signal(signal.SIGTERM, _handle_sig)
+    signal.signal(signal.SIGINT, _handle_sig)
+
+    real_obfuscation.OBFUSCATION_LOOP.start(interval_seconds=6.0, batch_size=2)
+    try:
+        system_apply.collect_telemetry_domains(fetch_lists=True)
+    except Exception:
+        pass
+
+    while not stop_flag.is_set():
+        accounts: list[dict] = []
+        if cfg_path.is_file():
+            try:
+                data = json.loads(cfg_path.read_text(encoding='utf-8'))
+                accounts = data.get('accounts', []) if isinstance(data, dict) else list(data)
+            except Exception:
+                accounts = []
+
+        for acc in accounts:
+            if stop_flag.is_set():
+                break
+            email_addr = str(acc.get('email') or '').strip()
+            if not email_addr:
+                continue
+            dr_dir = Path(acc.get('data_rights_dir') or (Path.home() / '.schroedinger' / 'accounts' / email_addr.replace('@', '_at_') / 'data_rights'))
+            dr_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                os.chmod(dr_dir, 0o700)
+            except OSError:
+                pass
+            os.environ['SCHROEDINGER_DATA_RIGHTS_HOME'] = str(dr_dir)
+            if acc.get('smtp_host'):
+                os.environ['FDB_SMTP_HOST'] = str(acc['smtp_host'])
+            else:
+                os.environ.pop('FDB_SMTP_HOST', None)
+            if acc.get('smtp_user'):
+                os.environ['FDB_SMTP_USER'] = str(acc['smtp_user'])
+            else:
+                os.environ.pop('FDB_SMTP_USER', None)
+            pw = _resolve_account_password(acc)
+            try:
+                status = center.get_status()
+                if not status.get('profile'):
+                    center.configure_profile(
+                        name=str(acc.get('name') or email_addr.split('@')[0]),
+                        email=email_addr,
+                        place=str(acc.get('place') or 'eu'),
+                    )
+                rep = AUTOPILOT.run_cycle(
+                    dns_choice=str(acc.get('dns_choice') or 'keep'),
+                    launch_browser=False,
+                    real_obfuscation_enabled=False,
+                    include_international=bool(acc.get('include_international', True)),
+                    auto_draft_limit=500,
+                    auto_send=bool(pw),
+                    auto_imap=bool(pw),
+                    smtp_password=pw,
+                )
+                er = rep.get('pillars', {}).get('erasure', {})
+                enf = rep.get('pillars', {}).get('enforcement', {})
+                print(
+                    f"[SERVICE] {email_addr}: cases={enf.get('total_cases', 0)} "
+                    f"sent={er.get('sent', 0)} imap_replies={enf.get('imap_replies', 0)}",
+                    flush=True,
+                )
+            except Exception as exc:
+                print(f"[SERVICE] {email_addr}: error={exc}", flush=True)
+        if once or stop_flag.wait(max(60, int(interval_seconds))):
+            break
+
+    real_obfuscation.OBFUSCATION_LOOP.stop()

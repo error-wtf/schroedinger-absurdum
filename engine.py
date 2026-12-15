@@ -261,6 +261,11 @@ def main():
 
         gui_main(sys.argv[2:])
         return
+    if sys.argv[1:2] == ['service']:
+        from autopilot import run_multi_account_service
+        once = '--once' in sys.argv[2:]
+        run_multi_account_service(once=once)
+        return
     if sys.argv[1:2] == ['benchmark']:
         from benchmark import main as benchmark_main
 

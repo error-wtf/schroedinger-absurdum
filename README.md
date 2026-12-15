@@ -71,6 +71,60 @@ You are not a product. You are not a dataset.
 6. **Google-Obfuscation liefert vorübergehend `HTTP 429`**
    - **Lösung:** Der Obfuscation-Loop erkennt `429`-Rate-Limits automatisch, pausiert kurz per Cooldown und läuft danach selbstständig im Hintergrund weiter.
 
+## Dauerhafter Linux-Service (`systemd --user`) für alle E-Mail-Konten
+
+Für maximalen Dauerbetrieb (auch ohne offenes GUI-Fenster) unterstützt `schroedinger service` beliebig viele E-Mail-Konten mit strikt getrennten Fallverzeichnissen (`~/.schroedinger/accounts/<konto>/data_rights`, `0o700`), kontinuierlichem Google-Obfuscation-Loop und automatischem SMTP/IMAP-Autopilot:
+
+1. **Lokale Kontokonfiguration anlegen** (`~/.schroedinger/service_accounts.json`, Rechte `chmod 600`, **niemals** ins Git-Repo legen):
+   ```json
+   {
+     "accounts": [
+       {
+         "name": "Max Mustermann",
+         "email": "user@example.com",
+         "smtp_user": "",
+         "smtp_host": "",
+         "include_international": true,
+         "password_cmd": "op read \"op://Private/MailAppPassword/password\""
+       }
+     ]
+   }
+   ```
+   *(Alternativ zu `password_cmd` mit 1Password-CLI `op` oder `secret-tool` lässt sich jedes lokale Secret-Kommando verwenden – Passwörter landen nie in der Systemd-Unit oder im Repo.)*
+2. **`systemd --user` Service aktivieren:**
+   ```bash
+   mkdir -p ~/.config/systemd/user
+   cat <<'EOF' > ~/.config/systemd/user/schroedinger-autopilot.service
+   [Unit]
+   Description=SCHROEDINGER ABSURDUM 4-Pillar Autopilot Service
+   After=network-online.target
+
+   [Service]
+   ExecStart=/usr/bin/schroedinger service
+   Restart=always
+   RestartSec=30
+
+   [Install]
+   WantedBy=default.target
+   EOF
+   systemctl --user daemon-reload
+   systemctl --user enable --now schroedinger-autopilot.service
+   ```
+
+### Beispiel-Prompt für deinen lokalen KI-Agenten
+> *„Richte mir SCHRÖDINGER ABSURDUM auf diesem Linux-System als dauerhaften `systemd --user`-Service für alle meine lokalen Thunderbird-E-Mail-Konten ein. Hole benötigte App-Passwörter ausschließlich lokal über die 1Password-CLI (`op`) bzw. `password_cmd`, aktiviere AdGuard DNS sowie den maximalen UFW-/Hosts-Telemetrie-Block und den kontinuierlichen Google-Obfuscation-Loop. Schreibe niemals echte E-Mail-Adressen, Passwörter oder private Serverdaten in das Git-Repository.“*
+
+## Eigenen Persona-MCP-Server betreiben & Standard-MCP ersetzen
+
+Du kannst den öffentlichen Read-Only-MCP (`https://persona.piduncu.com/mcp`) jederzeit vollständig durch deinen eigenen Server ersetzen:
+
+1. Lade `SCHROEDINGER-ABSURDUM-1.0.0-MCP-SelfHosting.zip` herunter (oder nutze direkt [`persona_mcp.py`](persona_mcp.py) & [Self-Hosting Guide](SELF_HOSTING.md)).
+2. Passe deine eigenen Personas in `personas/` (oder als Custom-Snapshot über das Persona Studio) an und starte den Read-Only-Server auf deinem eigenen Host:
+   ```bash
+   python3 persona_mcp.py --host 127.0.0.1 --port 8765
+   ```
+3. Trage in der SCHRÖDINGER-App im **Persona Snapshot Manager** deine eigene MCP-URL (`http://127.0.0.1:8765/mcp` oder deine eigene HTTPS-Domain) als Quelle ein und deaktiviere die offizielle Quelle. `data_rights_mcp.py` bleibt davon unabhängig immer strikt lokal (`127.0.0.1`).
+
 ## Security Isolation & Architecture
 
 - **Strict separation of real PII and fictional personas:** Real data-rights profiles, GDPR case files, and isolated browser profiles live exclusively in `~/.schroedinger/data_rights` (`0o700` directory, `0o600` files) and are never shared with `personas/` or `persona_mcp.py`. Mail passwords stay in RAM only and are never written to disk.
