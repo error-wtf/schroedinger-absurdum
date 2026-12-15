@@ -90,15 +90,45 @@ def pick(db, persona, kind, section=None):
         'SELECT section,value FROM fragments WHERE ' + where + ' ORDER BY random() LIMIT 1', args
     ).fetchone()
 
-def generate(db,words,previous=None):
-    ps=[x[0] for x in db.execute('SELECT DISTINCT persona FROM fragments WHERE kind="topic"')]
-    if not ps: raise RuntimeError('No valid topics; run reindex')
-    for _ in range(30):
-        persona=R.choice([p for p in ps if p!=previous] or ps)
-        section,topic=pick(db,persona,'topic')
-        mod=pick(db,persona,'modifier',section)
-        query=' '.join([topic,mod[1]] if mod and R.random()<0.75 else [topic])
-        if not blocked(query,words) and len(query)<=480:return {'persona':persona,'type':R.choice(TYPES),'section':section,'query':query}
+from collections import deque
+
+_RECENT_TOPICS = deque(maxlen=2500)
+_RECENT_QUERIES = deque(maxlen=4000)
+
+
+def generate(db, words, previous=None, personas=None):
+    ps = [x[0] for x in db.execute('SELECT DISTINCT persona FROM fragments WHERE kind="topic"')]
+    if personas:
+        allowed = {p.strip() for p in personas if p and p.strip()}
+        filtered = [p for p in ps if p in allowed]
+        if filtered:
+            ps = filtered
+    if not ps:
+        raise RuntimeError('No valid topics; run reindex')
+    fallback = None
+    for _ in range(40):
+        persona = R.choice([p for p in ps if p != previous] or ps)
+        picked = pick(db, persona, 'topic')
+        if not picked:
+            continue
+        section, topic = picked
+        mod = pick(db, persona, 'modifier', section)
+        if mod and R.random() < 0.8:
+            query = f'{mod[1]}: {topic}' if R.random() < 0.25 else f'{topic} {mod[1]}'
+        else:
+            query = topic
+        if blocked(query, words) or len(query) > 480:
+            continue
+        candidate = {'persona': persona, 'type': R.choice(TYPES), 'section': section, 'query': query}
+        if fallback is None:
+            fallback = candidate
+        if topic not in _RECENT_TOPICS and query not in _RECENT_QUERIES:
+            _RECENT_TOPICS.append(topic)
+            _RECENT_QUERIES.append(query)
+            return candidate
+    if fallback is not None:
+        _RECENT_QUERIES.append(fallback['query'])
+        return fallback
     raise RuntimeError('No allowed query')
 def browser_phrase(words):
     from observable import POOLS
@@ -165,14 +195,14 @@ def catalog_ids(resource_root, data_root, *, snapshot=None):
         return [r[0] for r in db.execute("SELECT DISTINCT persona FROM fragments WHERE kind='topic' ORDER BY persona")]
 
 
-def sample_local(resource_root, data_root, count=10, *, snapshot=None):
+def sample_local(resource_root, data_root, count=10, *, snapshot=None, personas=None):
     """Entrypoint for native adapters that already have local seed resources."""
     words = deny_words(resource_root)
     results = []
     with open_catalog(resource_root, data_root, snapshot=snapshot) as db:
         previous = None
         for _ in range(max(0, count)):
-            candidate = generate(db, words, previous)
+            candidate = generate(db, words, previous, personas=personas)
             previous = candidate['persona']
             results.append(candidate)
     return results

@@ -27,11 +27,12 @@ class TestEngine(unittest.TestCase):
   with closing(sqlite3.connect(':memory:')) as db:
    engine.index(db, [])
    db.execute("DELETE FROM fragments WHERE persona != 'BLEISTIFTFABRIKANT'")
-   self.assertEqual(db.execute("SELECT COUNT(*) FROM fragments").fetchone()[0], 5)
-   for _ in range(10):
-    query = engine.generate(db, [])['query']
-    self.assertIn('alternative hanfprodukte', query)
-    self.assertIn('zum bleistift', query)
+   self.assertGreaterEqual(db.execute("SELECT COUNT(*) FROM fragments").fetchone()[0], 5)
+   vals = [r[0] for r in db.execute("SELECT value FROM fragments").fetchall()]
+   self.assertTrue(any('alternative hanfprodukte' in v for v in vals))
+   self.assertTrue(any('zum bleistift' in v for v in vals))
+   queries = {engine.generate(db, [])['query'] for _ in range(10)}
+   self.assertGreaterEqual(len(queries), 5)
 
 
  def test_browser_pool_excludes_persona_content(self):

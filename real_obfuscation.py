@@ -12,15 +12,18 @@ from snapshot_updates import active_snapshot
 ENDPOINTS = (
     ('google_suggest', 'https://www.google.com/complete/search?client=chrome&q={q}'),
     ('google_news', 'https://news.google.com/rss/search?q={q}&hl=de&gl=DE&ceid=DE:de'),
+    ('google_news_en', 'https://news.google.com/rss/search?q={q}&hl=en&gl=US&ceid=US:en'),
 )
 _COOLDOWN_UNTIL: dict[str, float] = {}
 
 
-def run_real_obfuscation(count: int = 2, *, delay_seconds: float = 2.0, timeout: int = 8) -> list[dict]:
+def run_real_obfuscation(
+    count: int = 2, *, delay_seconds: float = 2.0, timeout: int = 8, personas: list[str] | None = None
+) -> list[dict]:
     """Send real, rate-limited Google informational HTTP GET requests for persona topics."""
     count = max(1, min(int(count), 10))
     snap = active_snapshot(engine.DATA_ROOT / '.snapshots')
-    samples = engine.sample_local(engine.ROOT, engine.DATA_ROOT, count, snapshot=snap)
+    samples = engine.sample_local(engine.ROOT, engine.DATA_ROOT, count, snapshot=snap, personas=personas)
     results: list[dict] = []
     headers = {
         'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -86,7 +89,7 @@ class ObfuscationLoop:
         self.total_sent = 0
         self.last_batch: list[dict] = []
 
-    def start(self, interval_seconds: float = 15.0, batch_size: int = 2, on_batch=None) -> dict:
+    def start(self, interval_seconds: float = 15.0, batch_size: int = 2, on_batch=None, personas: list[str] | None = None) -> dict:
         if self.running:
             return {'running': True, 'total_sent': self.total_sent}
         self._stop.clear()
@@ -96,7 +99,7 @@ class ObfuscationLoop:
         def _run():
             while not self._stop.is_set():
                 try:
-                    rows = run_real_obfuscation(count=batch_size, delay_seconds=1.5)
+                    rows = run_real_obfuscation(count=batch_size, delay_seconds=1.5, personas=personas)
                     self.last_batch = rows
                     self.total_sent += sum(1 for r in rows if r.get('ok'))
                     if on_batch:
