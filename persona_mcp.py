@@ -53,7 +53,7 @@ class Library:
         records = []
         for name, folder in self.folders.items():
             for idx, (section, kind, value) in enumerate(engine.rows(folder / 'queries.md')):
-                if idx >= 10000:
+                if idx >= 50000:
                     break  # The complete Markdown is available as a ZIP.
                 if (kind in {'topic', 'modifier'} and 0 < len(value) <= 240 and 0 < len(section) <= 80
                         and not engine.blocked(value, words)):

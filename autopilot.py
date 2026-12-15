@@ -276,3 +276,29 @@ def run_multi_account_service(accounts_file: str | None = None, interval_seconds
             break
 
     real_obfuscation.OBFUSCATION_LOOP.stop()
+
+
+def local_minimodel_supervise(status_summary: dict, model: str = 'qwen3:1.7b', timeout: float = 10.0) -> str | None:
+    """Optional local-only Ollama minimodel check on 127.0.0.1:11434 (never contacts cloud)."""
+    import json
+    import urllib.request
+    payload = json.dumps({
+        'model': model,
+        'prompt': (
+            'Summarize this privacy service status in one short German sentence without inventing numbers: '
+            + json.dumps(status_summary, ensure_ascii=False)[:1500]
+        ),
+        'stream': False,
+    }).encode('utf-8')
+    try:
+        req = urllib.request.Request(
+            'http://127.0.0.1:11434/api/generate',
+            data=payload,
+            headers={'Content-Type': 'application/json'},
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode('utf-8', errors='replace'))
+        return str(data.get('response') or '').strip() or None
+    except Exception:
+        return None

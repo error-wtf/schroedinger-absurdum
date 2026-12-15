@@ -14,9 +14,20 @@ CAPS={'queries.md':10**9,'stories.md':200*10**6}
 TYPES=['männlich','weiblich','KI','Tier','Trans-Mensch']
 
 def norm(s): return unicodedata.normalize('NFKC',s).casefold()
+_DENY_CACHE = {}
+def _deny_re(words):
+    key = tuple(words)
+    pat = _DENY_CACHE.get(key)
+    if pat is None and words:
+        pat = re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(norm(w)) for w in words) + r')(?!\w)')
+        _DENY_CACHE[key] = pat
+    return pat
 def blocked(s,words):
+    if not words: return False
+    pat = _deny_re(words)
+    if pat is None: return False
     n=''.join(c for c in norm(s) if unicodedata.category(c) != 'Cf')
-    return any(re.search(r'(?<!\w)'+re.escape(norm(w))+r'(?!\w)',n) for w in words)
+    return bool(pat.search(n))
 def rows(path):
     with path.open(encoding='utf-8') as f:
         while line := f.readline(4097):
@@ -44,6 +55,9 @@ def indexed_folders(corpus, custom=None, federation=(), *, layers=()):
 
 def index(db, words, corpus=None, custom=None, federation=(), *, stamp=None, layers=()):
     # Stream Markdown, never load large files into RAM. Commit atomically.
+    pat = _deny_re(words) if words else None
+    db.execute('PRAGMA temp_store=MEMORY')
+    db.execute('PRAGMA synchronous=OFF')
     with db:
         db.execute('BEGIN IMMEDIATE')
         db.execute('CREATE TABLE IF NOT EXISTS fragments(id INTEGER PRIMARY KEY, persona TEXT, section TEXT, kind TEXT, value TEXT, UNIQUE(persona,section,kind,value))')
@@ -57,7 +71,8 @@ def index(db, words, corpus=None, custom=None, federation=(), *, stamp=None, lay
             if not f.exists(): continue
             batch=[]
             for section,kind,value in rows(f):
-                if kind not in ('topic','modifier') or not value or len(value)>240 or blocked(value,words): continue
+                if kind not in ('topic','modifier') or not value or len(value)>240: continue
+                if pat is not None and pat.search(value.casefold()): continue
                 batch.append((p.name,section,kind,value))
                 if len(batch)>=4096:
                     db.executemany('INSERT OR IGNORE INTO fragments(persona,section,kind,value) VALUES(?,?,?,?)',batch);batch=[]
