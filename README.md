@@ -138,5 +138,5 @@ Du kannst den öffentlichen Read-Only-MCP (`https://persona.piduncu.com/mcp`) je
 
 - [Architecture](ARCHITECTURE.md) · [Threat model](THREAT_MODEL.md) · [Security](SECURITY.md) · [Privacy metrics](PRIVACY_METRICS.md) · [Third-party licenses](THIRD_PARTY_LICENSES.md) · [FAQ](FAQ.md)
 - Independent project inspired by [FrankOS](https://www.youtube.com/watch?v=1PLPBU5DYVk) (no proprietary code incorporated), [WHO ARE YOU?](https://www.youtube.com/watch?v=gy-tX4wWs5I), and Sogen Handa's synthetic-records dilution concept ([Privacy Metrics](PRIVACY_METRICS.md)).
-- Data-broker erasure & case management core (`data_rights_core/`) incorporates MIT-licensed components from [gary23w/f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) (pinned at commit `9734dfc`; see [data_rights_core/LICENSE.MIT](data_rights_core/LICENSE.MIT)).
+- Data-broker erasure & case management core (`data_rights_core/`) incorporates MIT-licensed components from [f*ck data brokers](https://databrokers.dev/) ([source](https://github.com/gary23w/f-ck_data_brokers), pinned at commit `9734dfc`; see [data_rights_core/LICENSE.MIT](data_rights_core/LICENSE.MIT)).
 - ERROR.WTF · Copyright © 2026 Lino Casu · [Anti-Capitalist Software License v1.4](public-release/LICENSE).
